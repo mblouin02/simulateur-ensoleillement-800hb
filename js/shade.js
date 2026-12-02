@@ -10,7 +10,7 @@ export class ShadeEngine {
     this.project = [];
     for (const b of site.project) for (const p of b.parts) this.project.push(makePrism(p.p, p.h, b.id));
     const F = site.fences;
-    this.fences = F ? fenceQuads(F.lines).map((q, i) => makePrism(q, F.h, 'f' + i)) : [];
+    this.fences = F ? { h: F.h, segs: fenceSegs(F.lines) } : null;
     this.trees = site.trees.map(([x, y, h, r]) => ({ x, y, z: h - r * 0.9, r: r * 0.92 }));
   }
 
@@ -19,7 +19,7 @@ export class ShadeEngine {
     if (d[2] <= 0) return 1;
     if (n && n[0] * d[0] + n[1] * d[1] + n[2] * d[2] <= 0.0) return 1; // surface faces away from the sun
     if (hitAny(this.existing, P, d)) return 1;
-    if (opts.fences !== false && hitAny(this.fences, P, d)) return 1;
+    if (opts.fences !== false && hitFences(this.fences, P, d)) return 1;
     if (opts.trees && hitTrees(this.trees, P, d)) return 1;
     if (hitAny(this.project, P, d)) return 2;
     return 0;
@@ -108,16 +108,46 @@ function intervals(samples, t0, step, pred) {
   return out;
 }
 
-/** Fence polylines -> thin rectangular footprints (one per segment), counter-clockwise. */
-export function fenceQuads(lines, t = 0.045) {
+/** Picket fence geometry, shared by the renderer and the shade test so both agree exactly.
+ *  Pickets 9 cm wide with 9 cm gaps (50 % coverage), pointed tops (6 cm). */
+export const PICKET = { period: 0.18, width: 0.09, tip: 0.06 };
+
+/** Fence polylines -> straight segments, each with its distance along the line (u0) for picket phase. */
+export function fenceSegs(lines) {
   const out = [];
-  for (const l of lines) for (let i = 1; i < l.length; i++) {
-    const a = l[i - 1], b = l[i], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
-    if (L < 0.05) continue;
-    const nx = -dy / L * t, ny = dx / L * t;
-    out.push([[a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]]);
+  for (const l of lines) {
+    let u = 0;
+    for (let i = 1; i < l.length; i++) {
+      const a = l[i - 1], b = l[i], ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey);
+      if (L < 0.05) continue;
+      out.push({ ax: a[0], ay: a[1], ex, ey, L, u0: u, cx: a[0] + ex / 2, cy: a[1] + ey / 2, R: L / 2 });
+      u += L;
+    }
   }
   return out;
+}
+
+/** Does the ray from P toward d hit a picket (not a gap)? */
+function hitFences(F, P, d) {
+  if (!F || P[2] >= F.h) return false;
+  const hl = Math.hypot(d[0], d[1]);
+  if (hl < 1e-9) return false;
+  const ux = d[0] / hl, uy = d[1] / hl, slope = d[2] / hl, Lmax = (F.h - P[2]) / slope;
+  const { period, width, tip } = PICKET;
+  for (const s of F.segs) {
+    const vx = s.cx - P[0], vy = s.cy - P[1], tc = vx * ux + vy * uy;
+    if (tc < -s.R || tc > Lmax + s.R || Math.abs(vx * uy - vy * ux) > s.R) continue;
+    const den = ux * s.ey - uy * s.ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const wx = s.ax - P[0], wy = s.ay - P[1];
+    const t = (wx * s.ey - wy * s.ex) / den, k = (wx * uy - wy * ux) / den;
+    if (t <= 1e-4 || t > Lmax || k < 0 || k > 1) continue;
+    const ph = (s.u0 + k * s.L) % period;
+    if (ph > width) continue;                                        // through a gap
+    const top = F.h - tip * Math.abs(ph - width / 2) / (width / 2);  // pointed top
+    if (P[2] + t * slope <= top) return true;
+  }
+  return false;
 }
 
 function makePrism(poly, h, id) {

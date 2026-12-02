@@ -30,7 +30,7 @@ et place Fleury); erreur résiduelle < 0,7 m, échelle 3,79 px/m (barre d’éch
 - Volumes du projet = enveloppe maximale du plan, hauteurs « HAUTEUR » (12 m à 42 m), sans retraits.
 - Maisons : 1 étage ≈ 5,2 m, 2 étages ≈ 8,1 m, 3 étages ≈ 10,7 m (rez-de-chaussée surélevé ~1 m).
 - Terrain plat. Arbres : hauteur 8–14 m, feuillage de mai à octobre (optionnel dans le calcul).
-- Clôtures de 1,5 m (5 pi) autour des cours arrière des 22 lots qui touchent le terrain du projet (ligne arrière + côtés jusqu’à la maison), générées à partir des limites de lots; comptées comme ombre existante (désactivables dans les couches).
+- Clôtures à piquets de 1,5 m (5 pi), 50 % ajourées (piquets et espaces de 9 cm, testés un à un dans le calcul), autour des cours arrière des 22 lots qui touchent le terrain du projet (ligne arrière + côtés jusqu’à la maison), générées à partir des limites de lots; comptées comme ombre existante (désactivables dans les couches).
 - Une surface tournée à l’opposé du soleil compte comme ombragée.
 
 ## Développement

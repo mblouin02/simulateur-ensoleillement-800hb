@@ -13,7 +13,7 @@ const STR = {
     treeZoneLabel: 'Zone d’arbres conservés', treeZoneToggle: 'Zone d’arbres conservés',
     layers: 'Couches', mode3d: 'Volumes 3D', modeFlat: 'Plan à plat',
     base: 'Fond de carte', baseMap: 'Carte', baseSat: 'Satellite',
-    trees: 'Arbres', fences: 'Clôtures de cour (1,5 m)', treesCalc: 'Inclure les arbres dans le calcul',
+    trees: 'Arbres', fences: 'Clôtures à piquets (1,5 m)', treesCalc: 'Inclure les arbres dans le calcul',
     planGround: 'Plan du projet au sol', labels: 'Numéros et étiquettes', flatShadows: 'Ombres en mode plan',
     sunPath: 'Trajectoire du soleil',
     zoomIn: 'Zoom avant', zoomOut: 'Zoom arrière', compass: 'Orienter vers le nord', tilt2d: 'Vue 2D', tilt3d: 'Vue 3D',
@@ -64,7 +64,7 @@ const STR = {
       <ul><li>Volumes du projet = enveloppe maximale du plan (sans retraits de façade) : hypothèse prudente.</li>
       <li>Maisons modélisées en volumes simples : 1 étage ≈ 5,2 m, 2 étages ≈ 8,1 m, 3 étages ≈ 10,7 m.</li>
       <li>Terrain plat; arbres : hauteur et couronne estimées, feuillage de mai à octobre.</li>
-      <li>Clôtures de bois de 1,5 m (5 pi) supposées autour des cours arrière qui touchent le terrain du projet (ligne arrière et côtés jusqu’à la maison); elles comptent comme ombre existante.</li>
+      <li>Clôtures à piquets de 1,5 m (5 pi), 50 % ajourées (piquets de 9 cm, espaces de 9 cm), supposées autour des cours arrière qui touchent le terrain du projet (ligne arrière et côtés jusqu’à la maison). Le calcul teste chaque piquet; elles comptent comme ombre existante.</li>
       <li>Une surface orientée à l’opposé du soleil est comptée à l’ombre.</li></ul>
       <p class="muted">Simulation indicative, non officielle. Le projet final peut différer du plan présenté.</p>`,
   },
@@ -81,7 +81,7 @@ const STR = {
     treeZoneLabel: 'Tree preservation zone', treeZoneToggle: 'Tree preservation zone',
     layers: 'Layers', mode3d: '3D volumes', modeFlat: 'Flat plan',
     base: 'Base map', baseMap: 'Map', baseSat: 'Satellite',
-    trees: 'Trees', fences: 'Backyard fences (5 ft)', treesCalc: 'Include trees in calculation',
+    trees: 'Trees', fences: 'Picket fences (5 ft)', treesCalc: 'Include trees in calculation',
     planGround: 'Project plan on ground', labels: 'Numbers & labels', flatShadows: 'Shadows in flat mode',
     sunPath: 'Sun path',
     zoomIn: 'Zoom in', zoomOut: 'Zoom out', compass: 'Reset north', tilt2d: '2D view', tilt3d: '3D view',
@@ -132,7 +132,7 @@ const STR = {
       <ul><li>Project volumes = maximum envelope of the plan (no façade setbacks): a conservative assumption.</li>
       <li>Houses modelled as simple volumes: 1 storey ≈ 5.2 m, 2 storeys ≈ 8.1 m, 3 storeys ≈ 10.7 m.</li>
       <li>Flat terrain; tree height and crown estimated, foliage May to October.</li>
-      <li>5 ft (1.5 m) wooden fences assumed around the backyards that touch the project lot (rear line and sides up to the house); they count as existing shade.</li>
+      <li>5 ft (1.5 m) picket fences, 50 % open (9 cm pickets, 9 cm gaps), assumed around the backyards that touch the project lot (rear line and sides up to the house). The calculation tests each picket; they count as existing shade.</li>
       <li>A surface facing away from the sun counts as shaded.</li></ul>
       <p class="muted">Indicative, unofficial simulation. The final project may differ from the plan presented.</p>`,
   },

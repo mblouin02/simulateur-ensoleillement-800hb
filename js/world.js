@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { sunPosition, moonPosition, moonIllumination, siderealAngle, dirENU, localToUTC } from './astro.js';
-import { leafOn, fenceQuads } from './shade.js';
+import { leafOn, fenceSegs, PICKET } from './shade.js';
 
 const deg = Math.PI / 180;
 export const W = (x, y, z = 0) => new THREE.Vector3(x, z, -y);       // local ENU -> three
@@ -468,31 +468,43 @@ export class World {
     this._houseLabels();
   }
 
-  /** 5 ft wooden board fences around the backyards that touch the project lot. */
+  /** 5 ft white picket fences (50 % coverage) around the backyards that touch the project lot.
+   *  One double-sided plane per segment; the gaps are cut by the texture's alpha, and the shadow
+   *  pass uses the same alpha, so drawn shadows match the shade calculation. */
   _fences() {
     const F = this.site.fences;
     this.fence = new THREE.Group();
     if (!F || !F.lines.length) return;
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
-    const g = cv.getContext('2d'), r = rng(7), boards = 16, bw = cv.width / boards;
-    for (let i = 0; i < boards; i++) {
-      const k = 0.86 + r() * 0.22, c = (v) => Math.round(v * k);
-      g.fillStyle = `rgb(${c(150)},${c(116)},${c(84)})`; g.fillRect(i * bw, 0, bw, cv.height);
-      for (let j = 0; j < 7; j++) {   // grain
-        g.strokeStyle = `rgba(70,45,25,${0.08 + r() * 0.1})`; g.lineWidth = 1;
-        const x = i * bw + 3 + r() * (bw - 6); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 3, cv.height); g.stroke();
-      }
-      g.fillStyle = 'rgba(40,25,12,.55)'; g.fillRect(i * bw, 0, 2, cv.height);              // gap between boards
+    const N = 8, tileW = PICKET.period * N, PXM = 640;              // 8 pickets per texture tile
+    const cv = document.createElement('canvas'); cv.width = Math.round(tileW * PXM); cv.height = Math.round(F.h * 160);
+    const g = cv.getContext('2d'), sx = cv.width / tileW, sy = cv.height / F.h;
+    for (let i = 0; i < N; i++) {
+      const x0 = i * PICKET.period * sx, w = PICKET.width * sx, tip = PICKET.tip * sy;
+      const grad = g.createLinearGradient(x0, 0, x0 + w, 0);
+      grad.addColorStop(0, '#d9d6cf'); grad.addColorStop(0.25, '#fbfaf6'); grad.addColorStop(0.8, '#f1efe9'); grad.addColorStop(1, '#cfcbc3');
+      g.fillStyle = grad;
+      g.beginPath(); g.moveTo(x0, tip); g.lineTo(x0 + w / 2, 0); g.lineTo(x0 + w, tip); g.lineTo(x0 + w, cv.height); g.lineTo(x0, cv.height); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(90,80,70,.10)'; g.fillRect(x0, cv.height - 0.12 * sy, w, 0.12 * sy);   // splash dirt at the bottom
     }
-    g.fillStyle = 'rgba(60,38,20,.35)'; g.fillRect(0, 10, cv.width, 5); g.fillRect(0, cv.height - 16, cv.width, 5);  // rails
     const tex = new THREE.CanvasTexture(cv);
-    tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const gb = new GeoBuilder();
-    for (const q of fenceQuads(F.lines)) { gb.walls(q, 0, F.h, { tileW: 2.4, tileH: F.h }); gb.roof(q, F.h, {}); }
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 });
-    const mesh = new THREE.Mesh(gb.geometry(), mat);
+    tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const pos = [], nor = [], uv = [];
+    for (const s of fenceSegs(F.lines)) {
+      const a = W(s.ax, s.ay, 0), b = W(s.ax + s.ex, s.ay + s.ey, 0), a1 = W(s.ax, s.ay, F.h), b1 = W(s.ax + s.ex, s.ay + s.ey, F.h);
+      const n = new THREE.Vector3(s.ey / s.L, 0, s.ex / s.L), u0 = s.u0 / tileW, u1 = (s.u0 + s.L) / tileW;
+      for (const [p, u, v] of [[a, u0, 0], [b, u1, 0], [b1, u1, 1], [a, u0, 0], [b1, u1, 1], [a1, u0, 1]]) {
+        pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); uv.push(u, v);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, roughness: 0.8, metalness: 0 });
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.realMat = mat;
+    mesh.userData.ghostMat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, colorWrite: false, depthWrite: false });
     this.fenceMesh = mesh; this.fence.add(mesh); this.scene.add(this.fence);
   }
 
@@ -778,7 +790,7 @@ export class World {
     this.houseLabels.visible = s.labels && show3d;
     // fences
     this.fence.visible = s.fences;
-    if (this.fenceMesh) { this.fenceMesh.material = show3d ? this.fenceMesh.userData.realMat : this.ghostMat; this.fenceMesh.castShadow = show3d || s.flatShadows; }
+    if (this.fenceMesh) { this.fenceMesh.material = show3d ? this.fenceMesh.userData.realMat : this.fenceMesh.userData.ghostMat; this.fenceMesh.castShadow = show3d || s.flatShadows; }
     // project
     this.projectGroup.visible = s.project;
     for (const m of this.projectMeshes) { m.material = show3d ? m.userData.realMat : this.ghostMat; m.castShadow = show3d || s.flatShadows; }
