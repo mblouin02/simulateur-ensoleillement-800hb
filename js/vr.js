@@ -106,8 +106,10 @@ function download(bytes, name, type) {
  * ctx: { renderer, scene, world, pos: THREE.Vector3, yaw, name, mobile }
  */
 export async function exportVRImage(ctx) {
-  const W = ctx.mobile ? 4096 : 6144, H = W / 2;
-  const pano = new Pano(ctx.renderer, ctx.scene, W, H, ctx.mobile ? 1024 : 2048);
+  // 12K on desktop (~34 px per degree, above what headsets display), 8K on phones
+  const caps = ctx.renderer.capabilities;
+  const W = Math.min(ctx.mobile ? 8192 : 12288, caps.maxTextureSize), H = W / 2;
+  const pano = new Pano(ctx.renderer, ctx.scene, W, H, Math.min(W / 4, caps.maxCubemapSize));
   ctx.world.follow({ position: ctx.pos });
   ctx.world.fitShadow(ctx.pos, 260);
   const px = pano.render(ctx.pos, ctx.yaw);
@@ -115,7 +117,9 @@ export async function exportVRImage(ctx) {
   cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer, 0, W * H * 4), W, H), 0, 0);
   pano.dispose();
   const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92));
+  cv.width = cv.height = 1;
   download(jpegWithXMP(await blob.arrayBuffer(), gpanoXMP(W, H)), `${ctx.name}_360.jpg`, 'image/jpeg');
+  return { W, H };
 }
 
 export function vrVideoSupported() { return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined'; }
@@ -124,23 +128,42 @@ export function vrVideoSupported() { return typeof VideoEncoder !== 'undefined' 
  * Whole day (00:00 -> 24:00) at 1 h per second, 30 fps -> 24 s that loops.
  * ctx adds: setMinutes(min) to set the scene time; onProgress(0..1); cancelled() -> bool
  */
+// candidate encodings, best first: 8K HEVC (Quest 3 plays 8K30 HEVC), then smaller HEVC, then H.264 (max 4K)
+const VIDEO_CFGS = {
+  desktop: [[8192, 4096, 'hevc', 'hvc1.1.6.L180.B0'], [7680, 3840, 'hevc', 'hvc1.1.6.L180.B0'], [5760, 2880, 'hevc', 'hvc1.1.6.L153.B0'],
+    [4096, 2048, 'avc', 'avc1.640034'], [3840, 1920, 'avc', 'avc1.640033'], [2880, 1440, 'avc', 'avc1.4d0033']],
+  mobile: [[5760, 2880, 'hevc', 'hvc1.1.6.L153.B0'], [3840, 1920, 'hevc', 'hvc1.1.6.L153.B0'], [3840, 1920, 'avc', 'avc1.640033'], [2560, 1280, 'avc', 'avc1.640033']],
+};
+const bitrate = (W, H, kind) => Math.round(W * H * 30 * (kind === 'hevc' ? 0.07 : 0.12));   // 8K HEVC ≈ 70 Mb/s
+
 export async function exportVRVideo(ctx) {
   const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm');
-  const sizes = ctx.mobile ? [[2560, 1280]] : [[4096, 2048], [3840, 1920], [2880, 1440]];
-  let W, H, codec;
-  for (const [w, h] of sizes) {
-    for (const c of ['avc1.640034', 'avc1.640033', 'avc1.4d0033']) {
-      const r = await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate: 40e6, framerate: 30 }).catch(() => ({ supported: false }));
-      if (r.supported) { W = w; H = h; codec = c; break; }
-    }
-    if (W) break;
+  const caps = ctx.renderer.capabilities, cands = [];
+  for (const [W, H, kind, codec] of VIDEO_CFGS[ctx.mobile ? 'mobile' : 'desktop']) {
+    if (W > caps.maxTextureSize) continue;
+    const cfg = { codec, width: W, height: H, bitrate: bitrate(W, H, kind), framerate: 30 };
+    const r = await VideoEncoder.isConfigSupported(cfg).catch(() => ({ supported: false }));
+    if (r.supported) cands.push({ W, H, kind, codec });
   }
-  if (!W) throw new Error('codec');
-  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: 30 }, fastStart: false });
+  if (!cands.length) throw new Error('codec');
+  // an encoder can accept a configuration and still fail on the first frames: then try the next one
+  let lastErr;
+  for (const c of cands) {
+    try { return await encodeDay(ctx, c, Muxer, ArrayBufferTarget); } catch (e) {
+      if (e && e.message === 'cancelled') throw e;
+      lastErr = e; console.warn('VR video: encoding failed at', c.W, c.kind, e);
+    }
+  }
+  throw lastErr;
+}
+
+async function encodeDay(ctx, { W, H, kind, codec }, Muxer, ArrayBufferTarget) {
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: kind, width: W, height: H, frameRate: 30 }, fastStart: false });
   let encErr = null;
   const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { encErr = e; } });
-  enc.configure({ codec, width: W, height: H, bitrate: Math.round(W * H * 30 * 0.12), framerate: 30, latencyMode: 'quality' });
-  const pano = new Pano(ctx.renderer, ctx.scene, W, H, ctx.mobile ? 1024 : 1536);
+  enc.configure({ codec, width: W, height: H, bitrate: bitrate(W, H, kind), framerate: 30, latencyMode: 'quality',
+    ...(kind === 'hevc' ? { hevc: { format: 'hevc' } } : { avc: { format: 'avc' } }) });
+  const pano = new Pano(ctx.renderer, ctx.scene, W, H, Math.min(W / 4, ctx.mobile ? 1536 : 2048, ctx.renderer.capabilities.maxCubemapSize));
   ctx.world.follow({ position: ctx.pos });
   const N = 720;                                          // 24 h × 30 frames, 2 min per frame
   try {
@@ -153,12 +176,14 @@ export async function exportVRVideo(ctx) {
       const px = pano.render(ctx.pos, ctx.yaw);
       const frame = new VideoFrame(px, { format: 'RGBA', codedWidth: W, codedHeight: H, timestamp: Math.round(i * 1e6 / 30), duration: Math.round(1e6 / 30) });
       enc.encode(frame, { keyFrame: i % 60 === 0 }); frame.close();
-      while (enc.encodeQueueSize > 3) await new Promise((r) => setTimeout(r, 5));
+      while (enc.encodeQueueSize > 2) { if (encErr) throw encErr; await new Promise((r) => setTimeout(r, 5)); }
       if (i % 4 === 0) { ctx.onProgress(i / N); await new Promise((r) => setTimeout(r, 0)); }
     }
-    await enc.flush(); muxer.finalize();
+    await enc.flush();
+    if (encErr) throw encErr;
+    muxer.finalize();
   } finally { pano.dispose(); if (enc.state !== 'closed') enc.close(); }
   ctx.onProgress(1);
   download(mp4WithSpherical(muxer.target.buffer), `${ctx.name}_360.mp4`, 'video/mp4');
-  return { W, H };
+  return { W, H, kind };
 }
