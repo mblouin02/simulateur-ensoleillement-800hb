@@ -65,7 +65,7 @@
 
   <!-- compare -->
   <div id="compare" class="card"><div class="seg" id="cmpSeg">
-    <button data-v="1" class="on" data-i18n="with"></button><button data-v="0" data-i18n="without"></button>
+    <button data-v="show" class="on" data-i18n="showBuildings"></button><button data-v="hide" data-i18n="hideBuildings"></button>
   </div></div>
 
   <!-- map controls -->
@@ -82,9 +82,10 @@
 
   <!-- layers popover -->
   <div id="layers" class="popover card hidden">
-    <div class="grp"><div class="seg" id="modeSeg"><button data-v="3d" class="on" data-i18n="mode3d"></button><button data-v="flat" data-i18n="modeFlat"></button></div></div>
-    <div class="grp"><h4 data-i18n="base"></h4><div class="seg" id="baseSeg"><button data-v="map" class="on" data-i18n="baseMap"></button><button data-v="sat" data-i18n="baseSat"></button></div></div>
-    <label class="tog"><span data-i18n="planGround"></span><span class="sw"><input type="checkbox" id="tgPlan"><i></i></span></label>
+    <div class="grp"><h4 data-i18n="base"></h4><div class="seg" id="baseSeg"><button data-v="sat" class="on" data-i18n="baseSat"></button><button data-v="map" data-i18n="baseMap"></button></div></div>
+    <label class="tog"><span data-i18n="projectVisible"></span><span class="sw"><input type="checkbox" id="tgProject" checked><i></i></span></label>
+    <label class="tog"><span data-i18n="planGround"></span><span class="sw"><input type="checkbox" id="tgPlan" checked><i></i></span></label>
+    <label class="tog"><span data-i18n="treeZoneToggle"></span><span class="sw"><input type="checkbox" id="tgTreeZone" checked><i></i></span></label>
     <label class="tog"><span data-i18n="trees"></span><span class="sw"><input type="checkbox" id="tgTrees" checked><i></i></span></label>
     <label class="tog"><span data-i18n="treesCalc"></span><span class="sw"><input type="checkbox" id="tgTreesCalc"><i></i></span></label>
     <label class="tog"><span data-i18n="labels"></span><span class="sw"><input type="checkbox" id="tgLabels" checked><i></i></span></label>

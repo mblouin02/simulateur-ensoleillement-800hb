@@ -10,7 +10,8 @@ Hogue et de la place Fleury — à toute heure et toute date.
 - Lecture animée de la journée, choix de la date, « Maintenant ».
 - Analyse d’un point (sol, mur, toit, fenêtre) : durée d’ombre, début/fin, ombre ajoutée par le projet,
   tableau de 15 dates (1er de chaque mois, solstices, jour choisi), graphique annuel.
-- Comparaison avec / sans projet; mode « plan à plat » (plan du projet + imagerie satellite).
+- Sol en imagerie satellite avec le plan du projet drapé sur le terrain; zone d’arbres conservés (bandes de 10 m et 17 m) laissée en imagerie réelle.
+- Bouton « Afficher / Masquer les bâtiments » (mode plan à plat, ombres conservées); projet proposé activable dans les couches.
 - **Vue de la cuisine** : on choisit une adresse et la caméra se place à la fenêtre arrière de la maison.
 - Lien de partage qui conserve la date, l’heure, la vue et le point choisi.
 

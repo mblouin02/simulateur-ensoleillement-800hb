@@ -159,9 +159,9 @@ export class World {
     this.r = renderer; this.scene = scene; this.site = site; this.mobile = !!opts.mobile;
     this.lat = site.origin.lat; this.lon = site.origin.lon;
     this.pickables = [];
-    this.state = { project: true, flat: false, base: 'map', trees: true, labels: true, plan: false, flatShadows: true, sunPath: true };
+    this.state = { project: true, flat: false, base: 'sat', trees: true, labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
     this._lights(); this._sky(); this._ground(); this._existing(); this._project(); this._trees();
-    this._planOverlay(); this._markers();
+    this._planOverlay(); this._treeZone(); this._markers();
     this.lotCentroid = this.site.lot.reduce((a, p) => [a[0] + p[0] / this.site.lot.length, a[1] + p[1] / this.site.lot.length], [0, 0]);
   }
 
@@ -319,27 +319,36 @@ export class World {
     }
     // project lot outline (orange dashes, like the plan)
     g.strokeStyle = 'rgba(226,150,40,0.9)'; g.lineWidth = 0.6 * s; g.setLineDash([3 * s, 2 * s]); path(this.site.lot, true); g.stroke(); g.setLineDash([]);
-    // street names
+    // street names (drawn on the map, and on a transparent layer for the satellite base)
     const named = {};
     for (const r of this.site.roads) if (r.n) (named[r.n] ||= []).push(r);
-    g.fillStyle = 'rgba(96,88,74,0.85)'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const [name, segs] of Object.entries(named)) {
-      const pts = segs.sort((a, b) => len(b.p) - len(a.p))[0].p;
-      if (len(pts) < 50) continue;
-      const lbl = name.replace(/^Boulevard /, 'Boul. ').toUpperCase();
-      const fs = (name.startsWith('Boulevard') ? 5.5 : 4.2) * s;
-      g.font = `600 ${fs}px ${FONT}`;
-      const total = len(pts), step = 260;
-      for (let d = Math.min(total / 2, 90); d < total; d += step) {
-        const { x, y, ang } = along(pts, d);
-        const [px, py] = T(x, y);
-        let a = -ang; if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
-        g.save(); g.translate(px, py); g.rotate(a);
-        g.letterSpacing = `${0.12 * fs}px`;
-        g.strokeStyle = 'rgba(232,227,215,0.9)'; g.lineWidth = fs * 0.25; g.strokeText(lbl, 0, 0); g.fillText(lbl, 0, 0);
-        g.restore();
+    const drawNames = (g, fill, stroke, halo) => {
+      g.fillStyle = fill; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [name, segs] of Object.entries(named)) {
+        const pts = segs.sort((a, b) => len(b.p) - len(a.p))[0].p;
+        if (len(pts) < 50) continue;
+        const lbl = name.replace(/^Boulevard /, 'Boul. ').toUpperCase();
+        const fs = (name.startsWith('Boulevard') ? 5.5 : 4.2) * s;
+        g.font = `600 ${fs}px ${FONT}`;
+        const total = len(pts), step = 260;
+        for (let d = Math.min(total / 2, 90); d < total; d += step) {
+          const { x, y, ang } = along(pts, d);
+          const [px, py] = T(x, y);
+          let a = -ang; if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
+          g.save(); g.translate(px, py); g.rotate(a);
+          g.letterSpacing = `${0.12 * fs}px`;
+          g.strokeStyle = stroke; g.lineWidth = fs * halo; g.lineJoin = 'round'; g.strokeText(lbl, 0, 0); g.fillText(lbl, 0, 0);
+          g.restore();
+        }
       }
-    }
+    };
+    drawNames(g, 'rgba(96,88,74,0.85)', 'rgba(232,227,215,0.9)', 0.25);
+    const nc = document.createElement('canvas'); nc.width = PX; nc.height = H;
+    drawNames(nc.getContext('2d'), 'rgba(255,255,255,0.95)', 'rgba(20,24,30,0.55)', 0.32);
+    const ntex = new THREE.CanvasTexture(nc); ntex.colorSpace = THREE.SRGBColorSpace; ntex.anisotropy = 8;
+    const nm = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Y1 - Y0), new THREE.MeshBasicMaterial({ map: ntex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+    nm.rotation.x = -Math.PI / 2; nm.position.set((X0 + X1) / 2, 0, -(Y0 + Y1) / 2); nm.renderOrder = 1; nm.visible = false;
+    this.scene.add(nm); this.nameMesh = nm;
     // edge fade
     const fade = 40 * s;
     for (const [x0, y0, x1, y1, w, h] of [[0, 0, 0, fade, PX, fade], [0, H, 0, H - fade, PX, -fade], [0, 0, fade, 0, fade, H], [PX, 0, PX - fade, 0, -fade, H]]) {
@@ -385,9 +394,10 @@ export class World {
       const geo = new THREE.PlaneGeometry(bx - ax, ay - by);
       const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset, depthWrite: false });
       const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set((ax + bx) / 2, 0, -(ay + by) / 2);
-      m.receiveShadow = true; m.renderOrder = offset === -2 ? -3 : -2; this.satGroup.add(m);
+      m.receiveShadow = true; m.renderOrder = -5 - offset; this.satGroup.add(m);
     };
-    await Promise.all([layer(18, -480, -560, 560, 480, -2), layer(19, -200, -260, 240, 190, -3)]);
+    await Promise.all([layer(16, -1800, -1800, 1800, 1800, -1), layer(18, -480, -560, 560, 480, -2), layer(19, -200, -260, 240, 190, -3)]);
+    this.satReady = true;
     return this.satGroup;
   }
 
@@ -401,6 +411,44 @@ export class World {
     const tex = new THREE.TextureLoader().load(this.site.plan.img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, depthWrite: false, side: THREE.DoubleSide }));
     m.receiveShadow = true; m.renderOrder = -1; m.visible = false; this.scene.add(m); this.planMesh = m;
+  }
+
+  // ---------------------------------------------------------------- preserved-tree zone
+  _treeZone() {
+    const grp = new THREE.Group(); this.treeZoneGroup = grp; this.scene.add(grp);
+    const tz = this.site.treeZone; if (!tz) return;
+    for (const poly of tz.polys) {
+      const shape = new THREE.Shape(poly.map((p) => new THREE.Vector2(p[0], p[1])));
+      const g = new THREE.ShapeGeometry(shape); g.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf2fbe6, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }));
+      m.renderOrder = 1; grp.add(m);
+      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(poly.map((p) => W(p[0], p[1], 0.08))),
+        new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 2.5, gapSize: 1.8, transparent: true, opacity: 0.75 }));
+      line.computeLineDistances(); grp.add(line);
+    }
+    this.treeZoneLabels = new THREE.Group(); grp.add(this.treeZoneLabels);
+  }
+
+  setTreeZoneText(text) {
+    const grp = this.treeZoneLabels; if (!grp) return;
+    grp.children.forEach((o) => { o.material.map.dispose(); o.material.dispose(); o.geometry.dispose(); });
+    grp.clear();
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 96;
+    const g = cv.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `700 56px ${FONT}`; g.letterSpacing = '6px';
+    g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 10;
+    g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillText(text.toUpperCase(), 512, 50);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    for (const l of this.site.treeZone.labels) {
+      let ang = l.ang; if (ang > Math.PI / 2) ang -= Math.PI; if (ang <= -Math.PI / 2) ang += Math.PI;
+      const w = Math.min(l.len, l.w * 6.5, 80), h = w * 96 / 1024;
+      const q = quadOnRoof({ cx: l.x, cy: l.y, ang }, w, h, 0.1, [0, 0, 1, 1]);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(q.pos.flatMap((v) => v.toArray()), 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(q.uv.flat(), 2));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
+      m.renderOrder = 2; grp.add(m);
+    }
   }
 
   // ---------------------------------------------------------------- existing buildings
@@ -708,10 +756,13 @@ export class World {
     // trees
     this.treeGroup.visible = s.trees && show3d;
     // ground layers
-    const sat = s.base === 'sat';
+    const sat = s.base === 'sat' && !!this.satReady;
     this.groundMap.visible = !sat;
     if (this.satGroup) this.satGroup.visible = sat;
     this.planMesh.visible = s.plan;
+    this.nameMesh.visible = sat && s.labels;
+    this.treeZoneGroup.visible = s.treeZone;
+    this.groundBig.material.color.set(sat ? 0x6f7563 : 0xe4ded1);
   }
 
   /** Raycast pick: returns {point, normal, kind, index, part} or null */

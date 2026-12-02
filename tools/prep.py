@@ -295,6 +295,56 @@ for r in roads:
                     best_d, best_pt = d, q
 intro = dict(street=[r1(best_pt[0]), r1(best_pt[1])])
 
+# ---------------------------------------------------------------- tree preservation zone
+# Conditions of the authorisation (slide 17): vegetated bands of 10 m and 17 m are preserved.
+# On the plan (slide 21) they run along the Place-Fleury lot line (~17 m), the rue Meilleur lot
+# line (~10 m) and the rail-side lot line (~10 m).
+from shapely.geometry import Polygon, LineString
+from shapely.ops import unary_union
+
+lot_poly = Polygon(LOT).buffer(0)
+
+
+def nearest_idx(pt):
+    return min(range(len(LOT)), key=lambda i: math.hypot(LOT[i][0] - pt[0], LOT[i][1] - pt[1]))
+
+
+def lot_path(a, b):
+    i0, i1 = nearest_idx(a), nearest_idx(b)
+    out = [LOT[i0]]
+    i = i0
+    while i != i1:
+        i = (i + 1) % len(LOT)
+        out.append(LOT[i])
+    return out
+
+
+C_E, C_N, C_S, C_SW = (94.5, 45.3), (-57.1, 112.3), (-22.7, -220.6), (-157.4, -164.2)
+# the ring may run either way round: pick the shorter of the two paths between corners
+def edge(a, b):
+    p1, p2 = lot_path(a, b), lot_path(b, a)
+    return p1 if len(p1) <= len(p2) else p2[::-1]
+
+
+BANDS = [(edge(C_S, C_E), 17.0, 2), (edge(C_E, C_N), 10.0, 1), (edge(C_SW, C_S), 10.0, 1)]
+zone = unary_union([lot_poly.intersection(LineString(e).buffer(w, cap_style=2, join_style=2)) for e, w, _ in BANDS])
+zone = zone.intersection(lot_poly)
+zone_polys = [zone] if zone.geom_type == 'Polygon' else [g for g in zone.geoms if g.area > 5]
+lcx, lcy = lot_poly.centroid.x, lot_poly.centroid.y
+zone_labels = []
+for e, w, n in BANDS:
+    a, b = e[0], e[-1]
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+    nx, ny = -uy, ux
+    if (lcx - a[0]) * nx + (lcy - a[1]) * ny < 0:
+        nx, ny = -nx, -ny
+    for k in range(n):
+        f = (k + 1) / (n + 1)
+        zone_labels.append(dict(x=r1(a[0] + (b[0] - a[0]) * f + nx * w / 2), y=r1(a[1] + (b[1] - a[1]) * f + ny * w / 2),
+                                ang=round(math.atan2(uy, ux), 4), w=w, len=round(L / n * 0.6, 1)))
+print('tree zone area m2', round(zone.area), 'labels', len(zone_labels))
+
 # ---------------------------------------------------------------- plan overlay image
 im = Image.open(os.path.join(SRC, 'plan_slide21.jpg')).convert('RGB')
 W, H = im.size
@@ -302,6 +352,8 @@ SC = 2  # supersample the mask edge
 mask = Image.new('L', (W * SC, H * SC), 0)
 dr = ImageDraw.Draw(mask)
 dr.polygon([(u * SC, v * SC) for u, v in (xy2plan(x, y) for x, y in LOT)], fill=255)
+for zp in zone_polys:  # cut the preserved-tree band out of the plan: satellite shows through
+    dr.polygon([(u * SC, v * SC) for u, v in (xy2plan(x, y) for x, y in zp.exterior.coords)], fill=0)
 mask = mask.resize((W, H), Image.LANCZOS)
 rgba = im.copy(); rgba.putalpha(mask)
 # crop to the mask bbox to save bytes
@@ -323,6 +375,7 @@ site = dict(
     lots=lot_lines,
     plan=dict(img='assets/plan_lot.webp', corners=[[r1(x), r1(y)] for x, y in corners]),
     intro=intro,
+    treeZone=dict(polys=[[[r1(x), r1(y)] for x, y in list(zp.exterior.coords)[:-1]] for zp in zone_polys], labels=zone_labels),
     sources=dict(
         plan="Plan d'implantation phase 2, Atelier Chaloub — présentation consultation publique 2025-06-26, diapo 21",
         footprints='© OpenStreetMap contributors (ODbL)',

@@ -46,6 +46,7 @@ async function boot() {
 
   world = new World(renderer, scene, site, { mobile });
   world.setLabelStrings({ storeys: t('storeys'), commercial: t('commercial') });
+  world.setTreeZoneText(t('treeZoneLabel'));
   bar(80); await nextFrame();
   engine = new ShadeEngine(site);
   controls = new MapControls(camera, renderer.domElement);
@@ -67,6 +68,7 @@ async function boot() {
     updateTime();
   }
   world.apply();
+  if (world.state.base === 'sat') setBase('sat');
   bar(100);
   requestAnimationFrame(frame);
   await nextFrame(); await nextFrame();
@@ -607,11 +609,24 @@ async function share() {
   try { await navigator.clipboard.writeText(url); toast(t('copied')); } catch (e) { prompt('URL', url); }
 }
 
+async function setBase(v) {
+  world.state.base = v;
+  $('baseSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === v));
+  world.apply(); updateAttrib();
+  if (v === 'sat') { await world.loadSatellite(); world.apply(); updateAttrib(); }
+}
+function setFlat(flat) {
+  world.state.flat = flat;
+  $('cmpSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', (x.dataset.v === 'hide') === flat));
+  world.apply(); hideTooltip(); scheduleHash();
+}
+
 function wireUI() {
   $('btnLang').addEventListener('click', () => {
     setLang(getLang() === 'fr' ? 'en' : 'fr');
     $('btnLang').textContent = getLang() === 'fr' ? 'EN' : 'FR';
     world.setLabelStrings({ storeys: t('storeys'), commercial: t('commercial') });
+    world.setTreeZoneText(t('treeZoneLabel'));
     world.apply();
     setDate(S.y, S.m, S.d, true); updateTime(); renderPanel(); updateAttrib();
     $('btnSpeed').textContent = speedLabel(S.speed);
@@ -640,11 +655,8 @@ function wireUI() {
     const [y, m, d] = e.target.value.split('-').map(Number);
     if (y && m && d) { S.year = null; setDate(y, m, d); }
   });
-  // compare
-  $('cmpSeg').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-    $('cmpSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    world.state.project = b.dataset.v === '1'; world.apply(); updatePinState(); scheduleHash();
-  }));
+  // show / hide buildings (flat plan mode)
+  $('cmpSeg').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setFlat(b.dataset.v === 'hide')));
   // map controls
   $('btnZin').addEventListener('click', () => controls.flyTo({ distance: clamp(controls.distance / 1.7, controls.minDist, controls.maxDist) }, 300));
   $('btnZout').addEventListener('click', () => controls.flyTo({ distance: clamp(controls.distance * 1.7, controls.minDist, controls.maxDist) }, 300));
@@ -662,23 +674,11 @@ function wireUI() {
   const segWire = (id, fn) => $(id).querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); fn(b.dataset.v);
   }));
-  const setBase = async (v) => {
-    world.state.base = v;
-    $('baseSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === v));
-    if (v === 'sat') { await world.loadSatellite(); }
-    world.apply(); updateAttrib();
-  };
-  segWire('modeSeg', (v) => {
-    world.state.flat = v === 'flat';
-    $('tgPlan').checked = world.state.plan = world.state.flat;
-    world.apply(); setBase(world.state.flat ? 'sat' : 'map');
-    if (world.state.flat && controls.tilt > 0.5) controls.flyTo({ tilt: 0.25 }, 700);
-    if (S.sel && S.sel.kind !== 'ground' && world.state.flat) { /* keep the analysis, the volumes still exist */ }
-    scheduleHash();
-  });
   segWire('baseSeg', (v) => { setBase(v); scheduleHash(); });
   const tog = (id, fn) => $(id).addEventListener('change', (e) => { fn(e.target.checked); world.apply(); scheduleHash(); });
   tog('tgPlan', (v) => { world.state.plan = v; updateAttrib(); });
+  tog('tgProject', (v) => { world.state.project = v; updatePinState(); });
+  tog('tgTreeZone', (v) => { world.state.treeZone = v; });
   tog('tgTrees', (v) => { world.state.trees = v; });
   tog('tgTreesCalc', () => { S.year = null; runAnalysis(); updatePinState(); });
   tog('tgLabels', (v) => { world.state.labels = v; });
@@ -729,7 +729,7 @@ function writeHash() {
   if (S.kitchen) p.set('k', `${S.kitchen.bi},${S.kitchen.floor}`);
   if (!world.state.project) p.set('np', '1');
   if (world.state.flat) p.set('m', 'flat');
-  if (world.state.base === 'sat' && !world.state.flat) p.set('b', 'sat');
+  if (world.state.base === 'map') p.set('b', 'map');
   history.replaceState(null, '', `#${p.toString()}`);
 }
 function readHash() {
@@ -743,9 +743,10 @@ function readHash() {
     const [x, yy, dist, h, tl] = p.get('v').split(',').map(Number);
     controls.setState({ target: W(x, yy, 0), distance: dist, heading: h * deg, tilt: tl * deg });
   } else controls.setState(overviewState());
-  if (p.get('np')) { world.state.project = false; $('cmpSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === '0')); }
-  if (p.get('m') === 'flat') $('modeSeg').querySelector('[data-v=flat]').click();
-  else if (p.get('b') === 'sat') $('baseSeg').querySelector('[data-v=sat]').click();
+  if (p.get('np')) { world.state.project = false; $('tgProject').checked = false; }
+  if (p.get('b') === 'map') world.state.base = 'map';
+  $('baseSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === world.state.base));
+  if (p.get('m') === 'flat') setFlat(true);
   updateTime();
   if (p.get('p')) {
     const v = p.get('p').split(',');
