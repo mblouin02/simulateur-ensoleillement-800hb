@@ -143,6 +143,9 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .status.lit { background: rgba(255,210,63,.16); color: var(--accent); }
 .status.shade { background: rgba(120,140,190,.22); color: #b7c5ea; }
 .status.night { background: rgba(90,100,160,.2); color: #9aa6d0; }
+.pclose { flex: none; width: 30px; height: 30px; margin: -4px -6px 0 0; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); color: var(--muted); border: 0; cursor: pointer; }
+.pclose:hover { background: rgba(255,255,255,.16); color: #fff; }
+.pclose .i { width: 16px; height: 16px; }
 .big { margin: 16px 0 4px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .big .v { font-size: 30px; font-weight: 750; letter-spacing: -.02em; }
 .big .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
@@ -224,8 +227,9 @@ body.kitchen #compare, body.kitchen #mapctl .mapOnly { display: none; }
   .playbtn { width: 40px; height: 40px; }
   .slider { margin-top: 6px; }
   .astro { margin-top: 4px; gap: 10px; }
-  #panel { left: 0; right: 0; width: auto; top: auto; bottom: 0; border-radius: 18px 18px 0 0; max-height: 78vh; height: 78vh; transform: translateY(calc(100% - 132px - var(--safe-b))); padding-bottom: var(--safe-b); }
-  #panel.empty { height: auto; transform: none; bottom: 0; }
+  /* full sheet stops just under the top cards (--sheet-top set from JS) so the handle stays reachable */
+  #panel { left: 0; right: 0; width: auto; top: var(--sheet-top, 22vh); bottom: 0; border-radius: 18px 18px 0 0; transform: translateY(calc(100% - 132px - var(--safe-b))); padding-bottom: var(--safe-b); }
+  #panel.empty { top: auto; transform: none; bottom: 0; }
   #panel.open { transform: none; }
   #panel .handle { display: block; width: 100%; padding: 8px 0 2px; }
   #panel .handle::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.3); margin: 0 auto; }
@@ -237,6 +241,8 @@ body.kitchen #compare, body.kitchen #mapctl .mapOnly { display: none; }
   #compare { bottom: calc(146px + var(--safe-b)); }
   #compare .seg button { padding: 8px 12px; font-size: 12px; }
   body.has-point #compare { bottom: calc(146px + var(--safe-b)); }
+  body.sheet-open #compare, body.sheet-open #mapctl, body.sheet-open #attrib, body.sheet-open .popover { opacity: 0; pointer-events: none; }
+  #compare, #mapctl, #attrib { transition: opacity .25s; }
   .popover { right: 58px; bottom: calc(150px + var(--safe-b)); width: min(300px, calc(100vw - 72px)); }
   #attrib { bottom: calc(134px + var(--safe-b)); right: 8px; left: 8px; font-size: 8.5px; }  #dpad { display: none; }
   #kitchenbar { left: 50%; transform: translateX(-50%); bottom: calc(146px + var(--safe-b)); padding: 6px 6px 6px 12px; gap: 8px; }

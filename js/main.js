@@ -237,7 +237,7 @@ function selectHit(hit) {
   rebuildSunPath();
   updatePinState();
   runAnalysis();
-  if (mobile) $('panel').classList.remove('open');
+  setSheet(false);
   scheduleHash();
 }
 function nearestAddress(p) {
@@ -263,7 +263,25 @@ function distPoly(p, poly) {
 function clearSelection() {
   S.sel = null; S.analysis = null; S.year = null; world.setPin(null);
   document.body.classList.remove('has-point');
+  setSheet(false);
   rebuildSunPath(); renderPanel(); scheduleHash();
+}
+// ---- mobile bottom sheet: open/close, with the phone's Back button collapsing it
+const sheetMQ = matchMedia('(max-width: 760px)');
+function setSheet(open) {
+  const panel = $('panel'), isOpen = panel.classList.contains('open');
+  if (open && (!sheetMQ.matches || panel.classList.contains('empty'))) return;
+  if (open === isOpen) return;
+  if (open) {
+    panel.classList.add('open'); document.body.classList.add('sheet-open');
+    history.pushState({ sheet: 1 }, '');
+  } else if (history.state && history.state.sheet) history.back(); // popstate collapses it
+  else collapseSheet();
+}
+function collapseSheet() { $('panel').classList.remove('open'); document.body.classList.remove('sheet-open'); }
+function updateSheetTop() {
+  const r = $('top').getBoundingClientRect();
+  document.documentElement.style.setProperty('--sheet-top', `${Math.round(r.bottom + 8)}px`);
 }
 function updatePinState() {
   if (!S.sel || !world.sunInfo) return;
@@ -335,7 +353,7 @@ function renderPanel() {
   }).join('');
   const canKitchen = sel.kind === 'existing' && sel.bi != null && site.buildings[sel.bi].a;
   body.innerHTML = `
-    <div class="ph"><div><h2>${esc(sel.title)}</h2><div class="sub">${esc(sel.sub)}</div></div><span class="status" id="pStatus"></span></div>
+    <div class="ph"><div><h2>${esc(sel.title)}</h2><div class="sub">${esc(sel.sub)}</div></div><span class="status" id="pStatus"></span><button class="pclose" id="pClose" title="${t('close')}" aria-label="${t('close')}"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div class="big"><span class="v">${fmtDur(day.shadeWith)}</span><span class="k">${t('shadeToday')} · ${fmtDate(S.m, S.d, true)}</span></div>
     <div class="addedline ${added > 0 ? '' : 'zero'}">${addTxt}</div>
     <div class="stats">
@@ -694,7 +712,11 @@ function wireUI() {
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
   });
   // panel handle (mobile sheet)
-  $('handle').addEventListener('click', () => $('panel').classList.toggle('open'));
+  $('handle').addEventListener('click', () => setSheet(!$('panel').classList.contains('open')));
+  $('pbody').addEventListener('click', (e) => { if (e.target.closest('#pClose')) clearSelection(); });
+  addEventListener('popstate', collapseSheet);
+  sheetMQ.addEventListener('change', (e) => { if (!e.matches) setSheet(false); });
+  new ResizeObserver(updateSheetTop).observe($('top')); addEventListener('resize', updateSheetTop); updateSheetTop();
   $('skip').addEventListener('click', () => endIntro());
   // keyboard
   addEventListener('keydown', (e) => {
@@ -730,7 +752,7 @@ function writeHash() {
   if (!world.state.project) p.set('np', '1');
   if (world.state.flat) p.set('m', 'flat');
   if (world.state.base === 'map') p.set('b', 'map');
-  history.replaceState(null, '', `#${p.toString()}`);
+  history.replaceState(history.state, '', `#${p.toString()}`);
 }
 function readHash() {
   if (!location.hash || location.hash.length < 3) return false;
