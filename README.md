@@ -28,7 +28,7 @@ et place Fleury); erreur résiduelle < 0,7 m, échelle 3,79 px/m (barre d’éch
 
 ### Hypothèses
 - Volumes du projet = enveloppe maximale du plan, hauteurs « HAUTEUR » (12 m à 42 m), sans retraits.
-- Maisons du côté sud de la rue Meilleur : empreintes OSM déplacées vers le nord (0 à 2,4 m, médiane ~1 m) pour aligner la façade arrière sur le bord des toits de l’imagerie Esri (les maisons du 10510 au 10640, même modèle, sont orientées comme le 10610 et leurs façades avant et arrière placées exactement sur celles du 10610) (`tools/align_meilleur.py` → `tools/src/meilleur_align.json`, appliqué par `prep.py`).
+- Maisons du côté sud de la rue Meilleur : empreintes OSM déplacées vers le nord (0 à 2,4 m, médiane ~1 m) pour aligner la façade arrière sur le bord des toits de l’imagerie Esri (les maisons du 10510 au 10640, même modèle, ont toutes la même orientation et leurs façades avant et arrière alignées sur une même ligne) (`tools/align_meilleur.py` → `tools/src/meilleur_align.json`, appliqué par `prep.py`).
 - Maisons : 1 étage ≈ 5,2 m, 2 étages ≈ 8,1 m, 3 étages ≈ 10,7 m (rez-de-chaussée surélevé ~1 m).
 - Terrain plat. Arbres : hauteur 8–14 m, feuillage de mai à octobre (optionnel dans le calcul).
 - Clôtures à piquets de 1,5 m (5 pi), 50 % ajourées (piquets et espaces de 9 cm, testés un à un dans le calcul), autour des cours arrière des 30 lots qui touchent le terrain du projet (ou n’en sont séparés que par la bande de ~3 m derrière la rue Meilleur) (ligne arrière + côtés jusqu’à la maison), générées à partir des limites de lots; comptées comme ombre existante seulement si « Inclure arbres et clôtures dans le calcul » est activé (désactivé par défaut); type de clôture au choix (grillage 5 pi, piquets 5 pi, bois plein 6 pi).
