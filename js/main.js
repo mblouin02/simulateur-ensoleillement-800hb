@@ -508,11 +508,13 @@ function enterKitchen(bi, floor = 0) {
   $('floorSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.v === floor));
   camera.near = 0.1; camera.updateProjectionMatrix();
   scene.fog.near = 900; scene.fog.far = 8000;
-  // analysis at the window
-  const P = [k.f.M[0] + k.f.n[0] * 0.05, k.f.M[1] + k.f.n[1] * 0.05, k.eye];
+  // analysis point: bottom of the window, 7 ft above ground (+2.9 m per floor), centre of the
+  // façade wall facing the project, 5 cm outside it
+  const sill = 7 * 0.3048 + floor * 2.9;
+  const P = [k.f.M[0] + k.f.n[0] * 0.05, k.f.M[1] + k.f.n[1] * 0.05, sill];
   const n = [k.f.n[0], k.f.n[1], 0];
   S.sel = { P, n, Pw: W(...P), nw: W(n[0], n[1], 0), bi, kind: 'existing',
-    title: b.a ? b.a[0] : '', sub: `${t('kitchen')} · ${floor ? t('floorUp') : t('floorGround')}` };
+    title: b.a ? b.a[0] : '', sub: `${t('kitchen')} · ${floor ? t('floorUp') : t('floorGround')} · ${t('sillPoint')}` };
   world.setPin(null);
   // tween camera
   const qTo = new THREE.Quaternion().setFromEuler(new THREE.Euler(k.pitch, k.yaw, 0, 'YXZ'));
