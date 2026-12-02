@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <title>Simulateur d’ensoleillement · 800 Henri-Bourassa</title>
+  <meta name="description" content="Simulation 3D de l’ombre portée du projet du 800, boul. Henri-Bourassa Ouest (Montréal) sur les maisons voisines — à toute heure, toute date.">
+  <meta name="theme-color" content="#0b0f16">
+  <meta property="og:title" content="Simulateur d’ensoleillement · 800 Henri-Bourassa O.">
+  <meta property="og:description" content="Voyez l’ombre du projet sur votre maison, à toute heure et toute date.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.4' cy='.4'%3E%3Cstop offset='0' stop-color='%23fff3b0'/%3E%3Cstop offset='.45' stop-color='%23ffc533'/%3E%3Cstop offset='1' stop-color='%23ff8a1f'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='url(%23g)'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+</head>
+<body>
+  <canvas id="c" tabindex="0" aria-label="Vue 3D"></canvas>
+  <div class="vignette"></div>
+
+  <!-- kitchen window frame -->
+  <div id="frame"><div class="f"></div><div class="mv"></div><div class="sill"></div><div class="mug">☕</div><div class="plant">🪴</div></div>
+
+  <!-- top: brand + time -->
+  <div id="top">
+    <div id="brand" class="card">
+      <div class="logo"></div>
+      <div class="tt"><b data-i18n="title"></b><span data-i18n="subtitle"></span></div>
+      <button class="iconbtn" id="btnAbout" data-i18n-title="about"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
+      <button class="iconbtn" id="btnHelp" data-i18n-title="help"><svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+      <button class="iconbtn langbtn" id="btnLang">EN</button>
+    </div>
+
+    <section id="timecard" class="card">
+      <div class="trow">
+        <div class="clock" id="clock">12:00</div><div class="tz" id="tz">HNE</div>
+        <div class="spacer"></div>
+        <button class="pill" id="datePill"><span id="dateLabel">2026-12-01</span><input type="date" id="dateInput" aria-label="Date"></button>
+        <button class="vbtn" id="btnNow"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span data-i18n="now"></span></button>
+        <button class="playbtn" id="btnPlay" data-i18n-title="play"><svg class="i" id="playIcon" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></button>
+      </div>
+      <div class="slider"><span class="lab" id="tMin">7 h 15</span><input type="range" id="tslider" min="0" max="1440" step="1" aria-label="Heure"><span class="lab r" id="tMax">16 h 14</span></div>
+      <div class="slider"><span class="lab">01-01</span><input type="range" id="dslider" min="0" max="364" step="1" aria-label="Jour de l’année"><span class="lab r">12-31</span></div>
+      <div class="astro">
+        <span>☀ <b id="sunTxt">—</b></span>
+        <span><i class="moonicon" id="moonIcon"></i> <b id="moonTxt">—</b></span>
+        <span class="spacer"></span>
+        <button class="chip" id="btn24">24 h</button>
+        <button class="chip" id="btnSpeed">1 h/s</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- analysis panel -->
+  <aside id="panel" class="card empty">
+    <button class="handle" id="handle" aria-label="Panneau"></button>
+    <div id="pbody"></div>
+  </aside>
+
+  <!-- compare -->
+  <div id="compare" class="card"><div class="seg" id="cmpSeg">
+    <button data-v="1" class="on" data-i18n="with"></button><button data-v="0" data-i18n="without"></button>
+  </div></div>
+
+  <!-- map controls -->
+  <nav id="mapctl">
+    <button class="ctl" id="btnLayers" data-i18n-title="layers"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5zM3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
+    <button class="ctl" id="btnKitchen" data-i18n-title="kitchen"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M12 3.5v17M4 12h16M4 20.5h16"/></svg></button>
+    <button class="ctl mapOnly" id="btnCompass" data-i18n-title="compass"><svg class="i" viewBox="0 0 24 24" id="compassNeedle"><path d="M12 3l3.5 9H8.5z" fill="#ff5a4e" stroke="#ff5a4e"/><path d="M12 21l-3.5-9h7z" fill="#cfd6e0" stroke="#cfd6e0"/></svg></button>
+    <button class="ctl text mapOnly" id="btnTilt">2D</button>
+    <div class="zoomgrp mapOnly">
+      <button class="ctl" id="btnZin" data-i18n-title="zoomIn"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="ctl" id="btnZout" data-i18n-title="zoomOut"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    </div>
+  </nav>
+
+  <!-- layers popover -->
+  <div id="layers" class="popover card hidden">
+    <div class="grp"><div class="seg" id="modeSeg"><button data-v="3d" class="on" data-i18n="mode3d"></button><button data-v="flat" data-i18n="modeFlat"></button></div></div>
+    <div class="grp"><h4 data-i18n="base"></h4><div class="seg" id="baseSeg"><button data-v="map" class="on" data-i18n="baseMap"></button><button data-v="sat" data-i18n="baseSat"></button></div></div>
+    <label class="tog"><span data-i18n="planGround"></span><span class="sw"><input type="checkbox" id="tgPlan"><i></i></span></label>
+    <label class="tog"><span data-i18n="trees"></span><span class="sw"><input type="checkbox" id="tgTrees" checked><i></i></span></label>
+    <label class="tog"><span data-i18n="treesCalc"></span><span class="sw"><input type="checkbox" id="tgTreesCalc"><i></i></span></label>
+    <label class="tog"><span data-i18n="labels"></span><span class="sw"><input type="checkbox" id="tgLabels" checked><i></i></span></label>
+    <label class="tog"><span data-i18n="sunPath"></span><span class="sw"><input type="checkbox" id="tgSunPath" checked><i></i></span></label>
+    <label class="tog"><span data-i18n="flatShadows"></span><span class="sw"><input type="checkbox" id="tgFlatShadows" checked><i></i></span></label>
+  </div>
+
+  <!-- kitchen picker -->
+  <div id="kpick" class="popover card hidden">
+    <h4 data-i18n="kitchenPick"></h4>
+    <input id="ksearch" type="search" autocomplete="off" data-i18n-ph="kitchenSearch">
+    <div id="klist"></div>
+  </div>
+
+  <!-- kitchen bar -->
+  <div id="kitchenbar" class="card hidden">
+    <div class="kt"><b id="kAddr"></b><span data-i18n="kitchenHint"></span></div>
+    <div class="seg" id="floorSeg"><button data-v="0" class="on" data-i18n="floorGround"></button><button data-v="1" data-i18n="floorUp"></button></div>
+    <button class="iconbtn on" id="btnFrame" data-i18n-title="windowFrame"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/></svg></button>
+    <button class="btn primary" id="btnExit"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span data-i18n="exit"></span></button>
+  </div>
+  <div id="dpad" class="hidden">
+    <span></span><button data-k="up"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button><span></span>
+    <button data-k="left"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><span></span><button data-k="right"><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <span></span><button data-k="down"><svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><span></span>
+  </div>
+
+  <div id="tooltip"></div>
+  <div id="toast"></div>
+  <div id="attrib"></div>
+
+  <div id="fade"></div>
+  <div id="loader"><div class="ld">
+    <div class="sunlogo"></div>
+    <h1 data-i18n="title"></h1>
+    <p data-i18n="subtitle"></p>
+    <div class="bar"><i id="ldbar"></i></div>
+    <p class="muted" style="margin-top:12px;font-size:12px" data-i18n="loading"></p>
+  </div></div>
+  <button id="skip" data-i18n="skip"></button>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

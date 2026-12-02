@@ -1,0 +1,340 @@
+"""Build data/site.json and assets/plan_lot.png from the raw sources in tools/src.
+
+Sources
+- osm_area.json   : OpenStreetMap extract (Overpass), buildings / roads / trees.
+- uef_site.json   : Ville de Montréal "unités d'évaluation foncière" (lot polygons,
+                    storeys above ground, civic addresses), filtered to the area.
+- plan_slide21.jpg: "Plan d'implantation phase 2" (Atelier Chaloub), slide 21 of the
+                    26 June 2025 public-consultation deck.
+
+Local frame: metres, x = East, y = North, origin at ORIGIN (lat, lon).
+Run:  python tools/prep.py
+"""
+import json, math, os, random
+import numpy as np
+from PIL import Image, ImageDraw
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, 'tools', 'src')
+LAT0, LON0 = 45.5420, -73.6745
+KX = 111320 * math.cos(math.radians(LAT0))
+KY = 110574
+
+
+def ll2xy(lon, lat):
+    return ((lon - LON0) * KX, (lat - LAT0) * KY)
+
+
+def r1(v):
+    return round(v, 2)
+
+
+def area(poly):
+    a = 0
+    for i in range(len(poly)):
+        x1, y1 = poly[i]; x2, y2 = poly[(i + 1) % len(poly)]
+        a += x1 * y2 - x2 * y1
+    return a / 2
+
+
+def ccw(poly):
+    return poly if area(poly) > 0 else poly[::-1]
+
+
+def centroid(poly):
+    return (sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly))
+
+
+def pip(pt, poly):
+    x, y = pt; ins = False; j = len(poly) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]; xj, yj = poly[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi:
+            ins = not ins
+        j = i
+    return ins
+
+
+def dist_seg(p, a, b):
+    ax, ay = a; bx, by = b; px, py = p
+    dx, dy = bx - ax, by - ay
+    L = dx * dx + dy * dy
+    t = 0 if L == 0 else max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / L))
+    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+
+def dist_poly(p, poly):
+    if pip(p, poly):
+        return 0
+    return min(dist_seg(p, poly[i], poly[(i + 1) % len(poly)]) for i in range(len(poly)))
+
+
+def clean_ring(ring):
+    pts = [ll2xy(c[0], c[1]) for c in ring]
+    if len(pts) > 1 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 1e-6:
+        pts = pts[:-1]
+    out = []
+    for p in pts:
+        if not out or math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) > 0.05:
+            out.append(p)
+    return out
+
+
+# ---------------------------------------------------------------- plan georeference
+# Control points: plan pixel (slide-21 embedded image, 1381x894) -> local metres.
+# Lot corners on the Place-Fleury and Meilleur property lines (unchanged by the project),
+# matched to the cadastral polygon of 800 boul. Henri-Bourassa O.  Residual < 0.7 m.
+CP = [((133, 813), (-22.7, -220.6)), ((1237, 833), (94.5, 45.3)), ((1244, 206), (-57.1, 112.3))]
+A = []; B = []
+for (u, v), (x, y) in CP:
+    A.append([u, v, 1, 0]); B.append(x)
+    A.append([-v, u, 0, 1]); B.append(y)
+ga, gc, gtx, gty = np.linalg.lstsq(np.array(A, float), np.array(B, float), rcond=None)[0]
+
+
+def plan2xy(u, v):
+    return (ga * u + gc * v + gtx, gc * u - ga * v + gty)
+
+
+def xy2plan(x, y):
+    # inverse of [[a, c],[c, -a]]
+    det = -(ga * ga + gc * gc)
+    X, Y = x - gtx, y - gty
+    u = (-ga * X - gc * Y) / det
+    v = (-gc * X + ga * Y) / det
+    return (u, v)
+
+
+# Building volumes digitised from slide 21 (plan pixels). Heights = "HAUTEUR" labels.
+PROJECT = [
+    dict(id='B3', storeys=14, social=False, parts=[
+        dict(h=42, px=[(230, 339), (365, 342), (365, 410), (240, 408)]),
+        dict(h=42, px=[(365, 323), (441, 324), (438, 483), (363, 482)])]),
+    dict(id='B5', storeys=12, social=False, parts=[
+        dict(h=36, px=[(270, 580), (459, 581), (456, 651), (280, 650)]),
+        dict(h=24, px=[(387, 651), (455, 651), (455, 735), (387, 735)])]),
+    dict(id='B2', storeys=12, social=False, commercial=True, parts=[
+        dict(h=6, kind='commercial', px=[(570, 223), (731, 226), (703, 395), (492, 392), (493, 303)]),
+        dict(h=36, px=[(577, 237), (715, 240), (702, 312), (543, 310), (543, 268)]),
+        dict(h=36, px=[(612, 312), (695, 313), (683, 383), (612, 382)])]),
+    dict(id='B4', storeys=12, social=False, parts=[
+        dict(h=36, px=[(521, 486), (610, 486), (610, 561), (521, 561)]),
+        dict(h=36, px=[(610, 483), (702, 483), (702, 557), (610, 557)])]),
+    dict(id='B1', storeys=6, social=True, parts=[
+        dict(h=18, px=[(532, 663), (620, 663), (620, 738), (532, 738)]),
+        dict(h=18, px=[(620, 633), (697, 633), (697, 735), (620, 735)])]),
+    dict(id='A2', storeys=12, social=False, parts=[
+        dict(h=36, px=[(802, 230), (955, 232), (955, 305), (802, 302)]),
+        dict(h=36, px=[(955, 242), (1100, 242), (1100, 313), (955, 313)])]),
+    dict(id='A3', storeys=12, social=False, parts=[
+        dict(h=36, px=[(1021, 393), (1095, 393), (1095, 500), (1021, 500)]),
+        dict(h=24, px=[(1018, 500), (1094, 500), (1094, 588), (1018, 588)])]),
+    dict(id='A1', storeys=6, social=True, parts=[
+        dict(h=18, px=[(807, 650), (882, 650), (882, 737), (807, 737)]),
+        dict(h=18, px=[(882, 672), (985, 672), (985, 748), (882, 748)]),
+        dict(h=18, px=[(986, 668), (1090, 670), (1090, 740), (986, 738)]),
+        dict(h=12, px=[(1090, 672), (1148, 672), (1148, 747), (1090, 747)])]),
+]
+
+project = []
+for b in PROJECT:
+    parts = []
+    for p in b['parts']:
+        poly = ccw([plan2xy(u, v) for u, v in p['px']])
+        parts.append(dict(h=p['h'], kind=p.get('kind', 'res'), p=[[r1(x), r1(y)] for x, y in poly]))
+    project.append(dict(id=b['id'], storeys=b['storeys'], social=b['social'],
+                        commercial=b.get('commercial', False), parts=parts))
+
+# ---------------------------------------------------------------- cadastral lots (UEF)
+uef = json.load(open(os.path.join(SRC, 'uef_site.json'), encoding='utf-8'))
+lots = []
+for f in uef['features']:
+    g = f['geometry']
+    rings = [g['coordinates'][0]] if g['type'] == 'Polygon' else [pp[0] for pp in g['coordinates']]
+    p = f['properties']
+    for ring in rings:
+        poly = clean_ring(ring)
+        if len(poly) < 3:
+            continue
+        street = (p.get('NOM_RUE') or '').split('(')[0].strip()
+        street = ' '.join(street.split())
+        civ = (p.get('CIVIQUE_DEBUT') or '').strip()
+        civ2 = (p.get('CIVIQUE_FIN') or '').strip()
+        addr = civ + ('-' + civ2 if civ2 and civ2 != civ else '') + ' ' + street if civ else street
+        lots.append(dict(poly=poly, storeys=p.get('ETAGE_HORS_SOL'), addr=addr.strip(),
+                         street=street, civ=int(civ) if civ.isdigit() else 0,
+                         year=p.get('ANNEE_CONSTRUCTION'), units=p.get('NOMBRE_LOGEMENT'),
+                         use=p.get('LIBELLE_UTILISATION'), id=p.get('ID_UEV')))
+
+site_lot = next(l for l in lots if l['addr'].startswith('800 boulevard Henri-Bourassa'))
+LOT = site_lot['poly']
+
+# ---------------------------------------------------------------- OSM
+osm = json.load(open(os.path.join(SRC, 'osm_area.json'), encoding='utf-8'))
+proj_polys = [p['p'] for b in project for p in b['parts']]
+
+
+def storeys_to_h(s, a, btype):
+    if btype in ('shed', 'garage', 'garages', 'carport') or a < 28:
+        return 3.0
+    if s is None:
+        if a > 3000: return 12.0
+        if a > 800: return 9.0
+        return 5.5
+    s = float(s)
+    # ground floor raised ~1 m + 2.9 m/storey + roof/parapet allowance
+    return round(1.0 + 2.9 * s + (1.3 if s <= 2 else 1.0), 1)
+
+
+buildings = []
+for e in osm['elements']:
+    t = e.get('tags', {})
+    if 'building' not in t or e['type'] != 'way' or not e.get('geometry'):
+        continue
+    poly = clean_ring([(q['lon'], q['lat']) for q in e['geometry']])
+    if len(poly) < 3:
+        continue
+    poly = ccw(poly)
+    a = area(poly)
+    c = centroid(poly)
+    if pip(c, LOT):
+        continue  # existing building on the project lot (to be demolished)
+    # join with cadastral lots
+    hits = [l for l in lots if pip(c, l['poly'])]
+    if not hits:
+        hits = [l for l in lots if any(pip(v, l['poly']) for v in poly)]
+    st = [h['storeys'] for h in hits if h['storeys']]
+    s = max(st) if st else None
+    if a < 28 or t.get('building') in ('shed', 'garage'):
+        s = None
+    addrs = sorted({h['addr'] for h in hits if h['addr'] and a >= 28})
+    year = next((h['year'] for h in hits if h['year'] and h['year'] < 3000), None)
+    h = storeys_to_h(s, a, t.get('building'))
+    if 'height' in t:
+        try: h = float(t['height'])
+        except ValueError: pass
+    elif 'building:levels' in t and s is None:
+        try: h = storeys_to_h(float(t['building:levels']), a, t.get('building'))
+        except ValueError: pass
+    b = dict(p=[[r1(x), r1(y)] for x, y in poly], h=h)
+    if s: b['s'] = int(s)
+    if addrs: b['a'] = addrs
+    if year: b['y'] = int(year)
+    buildings.append(b)
+
+# trees
+rnd = random.Random(42)
+trees = []
+for e in osm['elements']:
+    if e['type'] == 'node' and e.get('tags', {}).get('natural') == 'tree':
+        x, y = ll2xy(e['lon'], e['lat'])
+        if any(dist_poly((x, y), pp) < 3.5 for pp in proj_polys):
+            continue
+        if any(dist_poly((x, y), b['p']) < 0.8 for b in buildings):
+            continue
+        h = float(e['tags'].get('height', 0) or 0) or rnd.uniform(8, 14)
+        r = rnd.uniform(2.4, 4.0)
+        trees.append([r1(x), r1(y), round(h, 1), round(r, 1)])
+
+# roads / areas / rail
+WID = dict(primary=11, secondary=10, tertiary=9, residential=8, unclassified=7, service=4.5,
+           footway=1.8, cycleway=2.2, path=1.6, steps=1.6, pedestrian=3, track=3)
+roads, areas, rail = [], [], []
+for e in osm['elements']:
+    t = e.get('tags', {})
+    g = e.get('geometry')
+    if e['type'] != 'way' or not g:
+        continue
+    pts = [[r1(x), r1(y)] for x, y in (ll2xy(q['lon'], q['lat']) for q in g)]
+    if 'highway' in t:
+        hw = t['highway']
+        if t.get('area') == 'yes':
+            continue
+        w = WID.get(hw, 3)
+        if t.get('footway') == 'sidewalk':
+            hw = 'sidewalk'
+        r = dict(t=hw, w=w, p=pts)
+        if 'name' in t and hw in ('primary', 'secondary', 'tertiary', 'residential'):
+            r['n'] = t['name']
+        roads.append(r)
+    elif 'railway' in t:
+        if t['railway'] == 'rail':
+            rail.append(pts)
+        elif t['railway'] == 'platform':
+            areas.append(dict(t='platform', p=pts))
+    elif 'building' not in t:
+        kind = None
+        if t.get('amenity') == 'parking' or t.get('parking'):
+            kind = 'parking'
+        elif t.get('landuse') in ('grass', 'recreation_ground', 'flowerbed', 'meadow', 'village_green') or \
+                t.get('leisure') in ('park', 'garden', 'playground', 'pitch') or t.get('natural') in ('wood', 'scrub', 'wetland', 'grassland'):
+            kind = 'grass'
+        elif t.get('landuse') == 'allotments':
+            kind = 'garden'
+        if kind and pip(centroid(pts), LOT):
+            continue  # current lot surface will be redeveloped
+        if kind and len(pts) > 2:
+            areas.append(dict(t=kind, p=pts))
+
+# cadastral outlines for drawing (thin lines) + addresses
+lot_lines = [[[r1(x), r1(y)] for x, y in l['poly']] for l in lots if l is not site_lot]
+
+# ---------------------------------------------------------------- intro viewpoint
+# Street-level spot on rue Meilleur facing the project: the point of the street nearest to the
+# middle of the lot's Meilleur-side property line.
+lot_mid = ((94.5 - 57.1) / 2, (45.3 + 112.3) / 2)
+best_pt, best_d = None, 1e9
+for r in roads:
+    if r.get('n') == 'Rue Meilleur':
+        for i in range(1, len(r['p'])):
+            a, b = r['p'][i - 1], r['p'][i]
+            for k in range(21):
+                q = (a[0] + (b[0] - a[0]) * k / 20, a[1] + (b[1] - a[1]) * k / 20)
+                d = math.hypot(q[0] - lot_mid[0], q[1] - lot_mid[1])
+                if d < best_d:
+                    best_d, best_pt = d, q
+intro = dict(street=[r1(best_pt[0]), r1(best_pt[1])])
+
+# ---------------------------------------------------------------- plan overlay image
+im = Image.open(os.path.join(SRC, 'plan_slide21.jpg')).convert('RGB')
+W, H = im.size
+SC = 2  # supersample the mask edge
+mask = Image.new('L', (W * SC, H * SC), 0)
+dr = ImageDraw.Draw(mask)
+dr.polygon([(u * SC, v * SC) for u, v in (xy2plan(x, y) for x, y in LOT)], fill=255)
+mask = mask.resize((W, H), Image.LANCZOS)
+rgba = im.copy(); rgba.putalpha(mask)
+# crop to the mask bbox to save bytes
+bb = mask.getbbox()
+rgba = rgba.crop(bb)
+rgba.save(os.path.join(ROOT, 'assets', 'plan_lot.webp'), quality=88, method=6)
+u0, v0, u1, v1 = bb
+corners = [plan2xy(u0, v0), plan2xy(u1, v0), plan2xy(u1, v1), plan2xy(u0, v1)]
+
+site = dict(
+    origin=dict(lat=LAT0, lon=LON0),
+    lot=[[r1(x), r1(y)] for x, y in LOT],
+    project=project,
+    buildings=buildings,
+    trees=trees,
+    roads=roads,
+    areas=areas,
+    rail=rail,
+    lots=lot_lines,
+    plan=dict(img='assets/plan_lot.webp', corners=[[r1(x), r1(y)] for x, y in corners]),
+    intro=intro,
+    sources=dict(
+        plan="Plan d'implantation phase 2, Atelier Chaloub — présentation consultation publique 2025-06-26, diapo 21",
+        footprints='© OpenStreetMap contributors (ODbL)',
+        storeys="Ville de Montréal — Unités d'évaluation foncière (CC BY 4.0)"),
+)
+with open(os.path.join(ROOT, 'data', 'site.json'), 'w', encoding='utf-8') as f:
+    json.dump(site, f, ensure_ascii=False, separators=(',', ':'))
+
+print('buildings', len(buildings), 'with storeys', sum('s' in b for b in buildings),
+      'with address', sum('a' in b for b in buildings))
+print('trees', len(trees), 'roads', len(roads), 'areas', len(areas), 'lots', len(lot_lines))
+print('intro street point', intro)
+print('plan px/m', 1 / math.hypot(ga, gc), 'rot', math.degrees(math.atan2(gc, ga)))
+print('size KB', os.path.getsize(os.path.join(ROOT, 'data', 'site.json')) // 1024,
+      'plan KB', os.path.getsize(os.path.join(ROOT, 'assets', 'plan_lot.webp')) // 1024)

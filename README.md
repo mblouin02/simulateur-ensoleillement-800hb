@@ -1,0 +1,46 @@
+# Simulateur d’ensoleillement — 800, boul. Henri-Bourassa Ouest
+
+Outil web 3D (FR/EN, mobile) pour visualiser l’ombre portée du projet immobilier du
+800, boul. Henri-Bourassa Ouest (Montréal) sur les maisons voisines des rues Meilleur,
+Hogue et de la place Fleury — à toute heure et toute date.
+
+## Fonctions
+- Vue 3D navigable comme Google Maps (glisser, Ctrl/clic droit pour pivoter/incliner, molette, pincer, clavier).
+- Soleil, lune (phase exacte) et ciel étoilé; ambiance lever/coucher de soleil; fenêtres éclairées la nuit.
+- Lecture animée de la journée, choix de la date, « Maintenant ».
+- Analyse d’un point (sol, mur, toit, fenêtre) : durée d’ombre, début/fin, ombre ajoutée par le projet,
+  tableau de 15 dates (1er de chaque mois, solstices, jour choisi), graphique annuel.
+- Comparaison avec / sans projet; mode « plan à plat » (plan du projet + imagerie satellite).
+- **Vue de la cuisine** : on choisit une adresse et la caméra se place à la fenêtre arrière de la maison.
+- Lien de partage qui conserve la date, l’heure, la vue et le point choisi.
+
+## Données
+| Élément | Source |
+|---|---|
+| Implantation et hauteurs du projet | Plan d’implantation phase 2, Atelier Chaloub — présentation de consultation publique du 26 juin 2025 (diapo 21) |
+| Empreintes des bâtiments, arbres, rues | © contributeurs OpenStreetMap (ODbL) |
+| Nombre d’étages, adresses, limites de lots | Ville de Montréal — Unités d’évaluation foncière (CC BY 4.0) |
+| Imagerie satellite (optionnelle) | Esri World Imagery |
+
+Le plan est géoréférencé par trois coins du lot (limites cadastrales inchangées côté rue Meilleur
+et place Fleury); erreur résiduelle < 0,7 m, échelle 3,79 px/m (barre d’échelle : 3,77 px/m).
+
+### Hypothèses
+- Volumes du projet = enveloppe maximale du plan, hauteurs « HAUTEUR » (12 m à 42 m), sans retraits.
+- Maisons : 1 étage ≈ 5,2 m, 2 étages ≈ 8,1 m, 3 étages ≈ 10,7 m (rez-de-chaussée surélevé ~1 m).
+- Terrain plat. Arbres : hauteur 8–14 m, feuillage de mai à octobre (optionnel dans le calcul).
+- Une surface tournée à l’opposé du soleil compte comme ombragée.
+
+## Développement
+Site 100 % statique (three.js via CDN, aucun build).
+
+```bash
+python -m http.server 8000      # puis http://localhost:8000
+python tools/prep.py            # régénère data/site.json et assets/plan_lot.webp depuis tools/src/
+```
+
+Structure : `js/astro.js` (éphémérides, fuseau horaire), `js/shade.js` (calcul d’ombre exact par
+lancer de rayons sur prismes), `js/world.js` (scène 3D), `js/controls.js` (navigation),
+`js/main.js` (interface), `js/i18n.js` (FR/EN).
+
+*Simulation indicative et non officielle.*
