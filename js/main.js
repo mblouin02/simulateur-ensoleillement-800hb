@@ -519,6 +519,7 @@ function enterKitchen(bi, floor = 0, mode) {
   if (!S.kitchen) S.kitchen = { saved: controls.getState() };
   S.kitchen.bi = bi; S.kitchen.floor = floor; S.kitchen.mode = mode;
   document.body.classList.toggle('yard', mode === 'yard');
+  if (mode === 'yard') $('frame').classList.remove('show');
   $('kMode').textContent = t(mode === 'yard' ? 'yardView' : 'kitchen');
   controls.enabled = false; controls.stopAnim(); controls.vel.set(0, 0, 0);
   document.body.classList.add('kitchen');
@@ -878,7 +879,11 @@ function wireUI() {
   $('btnTilt').addEventListener('click', () => controls.flyTo({ tilt: controls.tilt > 0.15 ? 0 : 0.95 }, 700));
   $('btnLayers').addEventListener('click', () => { const h = $('layers').classList.toggle('hidden'); $('kpick').classList.add('hidden'); $('btnLayers').classList.toggle('on', !h); });
   const openPicker = (mode) => {
-    if (S.kitchen) { exitKitchen(); return; }
+    if (S.kitchen) {
+      // same mode's button leaves the view; the other mode's button switches to it for the same house
+      if (S.kitchen.mode === mode) { exitKitchen(); return; }
+      if (mode === 'kitchen' || site.buildings[S.kitchen.bi].yd) { enterKitchen(S.kitchen.bi, 0, mode); return; }
+    }
     const same = S.pickMode === mode && !$('kpick').classList.contains('hidden');
     S.pickMode = mode;
     $('kpick').querySelector('[data-i18n="kitchenModeTitle"]').textContent = t(mode === 'yard' ? 'yardModeTitle' : 'kitchenModeTitle');
