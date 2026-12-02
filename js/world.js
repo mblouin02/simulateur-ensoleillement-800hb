@@ -181,13 +181,21 @@ export class World {
   fitShadow(center, half) {
     // snap to texel grid to avoid shimmering
     const sc = this.sun.shadow.camera;
-    half = Math.round(half / 10) * 10 || 10;
+    half = 10 * 2 ** (Math.round(Math.log2(Math.max(half, 10) / 10) * 4) / 4);   // ~19 % steps: fewer re-snaps while zooming
     if (half !== this.shadowHalf) { this.shadowHalf = half; }
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.updateProjectionMatrix();
+    // Snap in the shadow camera's own axes (not world x/z): with an oblique sun, a world-space snap
+    // moves the shadow map by a fraction of a texel and every shadow edge on the ground crawls as the
+    // camera moves. Axes match the shadow camera's lookAt (z = towards the sun, up = world Y).
     const texel = (2 * half) / this.sun.shadow.mapSize.x;
-    const c = center.clone(); c.x = Math.round(c.x / texel) * texel; c.z = Math.round(c.z / texel) * texel; c.y = 0;
+    const L = (this.lightDir || new THREE.Vector3(0, 1, 0)).clone().normalize();
+    const ax = new THREE.Vector3().crossVectors(Math.abs(L.y) > 0.9999 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0), L).normalize();
+    const ay = new THREE.Vector3().crossVectors(L, ax);
+    const c = center.clone(); c.y = 0;
+    const u = c.dot(ax), v = c.dot(ay);
+    c.addScaledVector(ax, Math.round(u / texel) * texel - u).addScaledVector(ay, Math.round(v / texel) * texel - v);
     this.sun.target.position.copy(c);
-    this.sun.position.copy(c).addScaledVector(this.lightDir || new THREE.Vector3(0, 1, 0), 1500);
+    this.sun.position.copy(c).addScaledVector(L, 1500);
     this.sun.target.updateMatrixWorld();
   }
 
