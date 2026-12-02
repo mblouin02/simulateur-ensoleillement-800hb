@@ -530,16 +530,20 @@ function computeKitchenRect() {
   const Wv = innerWidth, Hv = innerHeight, small = sheetMQ.matches, g = small ? 10 : 18;
   let l = g, r = Wv - g, t = g, b = Hv - g;
   const box = (id) => { const el = $(id); if (!el || el.classList.contains('hidden')) return null; const q = el.getBoundingClientRect(); return q.width && q.height ? q : null; };
-  const top = box('top'); if (top) t = Math.max(t, top.bottom + g);
-  const kb = box('kitchenbar'); if (kb) b = Math.min(b, kb.top - g);
   if (small) b = Math.min(b, Hv - 132 - g);
   else {
     const pn = box('panel'); if (pn) l = Math.max(l, pn.right + g);
     const dp = box('dpad'); if (dp) b = Math.min(b, dp.top - g);
     const mc = box('mapctl'); if (mc) r = Math.min(r, mc.left - g);
   }
-  if (r - l < 160) { l = g; r = Wv - g; }
-  if (b - t < 160) { t = g; b = Hv - g; }
+  // top cards only matter if they sit above the window's columns
+  for (const el of $('top').children) {
+    const q = el.getBoundingClientRect();
+    if (q.width && q.height && q.right > l + 4 && q.left < r - 4) t = Math.max(t, q.bottom + g);
+  }
+  const kb = box('kitchenbar'); if (kb && kb.right > l + 4 && kb.left < r - 4) b = Math.min(b, kb.top - g);
+  if (r - l < 140) { l = g; r = Wv - g; }
+  if (b - t < 120) { t = g; b = Hv - g; }
   return { l: Math.round(l), t: Math.round(t), w: Math.round(r - l), h: Math.round(b - t) };
 }
 function syncKitchenRect() {

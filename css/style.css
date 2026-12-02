@@ -276,3 +276,35 @@ body.kitchen #compare, body.kitchen #mapctl .mapOnly { display: none; }
 @media (max-width: 760px) and (max-height: 560px) {
   #timecard .astro { display: none; }
 }
+/* phone in landscape: brand, time card and panel stacked in a left column; map / window gets the full height on the right */
+@media (min-width: 761px) and (max-height: 500px) {
+  :root { --colw: 360px; --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); }
+  #top { right: auto; width: var(--colw); flex-direction: column; align-items: stretch; gap: 6px; top: calc(6px + var(--safe-t)); padding: 0; left: calc(8px + var(--safe-l)); }
+  #brand { padding: 3px 4px 3px 10px; }
+  #brand .tt span { display: none; }
+  #brand .tt b { font-size: 13px; }
+  #brand .logo { width: 22px; height: 22px; }
+  #brand .iconbtn { width: 30px; height: 30px; }
+  #timecard { width: auto; padding: 8px 12px 6px; }
+  .clock { font-size: 24px; }
+  .playbtn { width: 36px; height: 36px; }
+  .slider { margin-top: 4px; }
+  .astro { margin-top: 2px; }
+  #panel { left: calc(8px + var(--safe-l)); width: var(--colw); top: var(--sheet-top, 170px); bottom: calc(8px + var(--safe-b)); }
+  #panel.empty { bottom: auto; }
+  #pbody { padding: 12px; }
+  #mapctl { right: calc(8px + var(--safe-r)); bottom: calc(8px + var(--safe-b)); gap: 6px; }
+  .ctl { width: 40px; height: 40px; }
+  .zoomgrp .ctl { height: 36px; }
+  #compare { left: calc(var(--colw) + 16px + (100vw - var(--colw) - 16px) / 2); bottom: calc(8px + var(--safe-b)); }
+  #compare .seg button { padding: 7px 14px; font-size: 12px; }
+  .popover { right: calc(58px + var(--safe-r)); bottom: calc(8px + var(--safe-b)); max-height: calc(100vh - 16px); }
+  #attrib { bottom: calc(2px + var(--safe-b)); right: calc(56px + var(--safe-r)); left: calc(var(--colw) + 20px); font-size: 8.5px; }
+  body.kitchen #brand { display: none; }
+  #dpad { display: none !important; }
+  #kitchenbar { right: calc(60px + var(--safe-r)); bottom: calc(8px + var(--safe-b)); max-width: calc(100vw - var(--colw) - 92px); padding: 4px 4px 4px 10px; gap: 6px; }
+  #kitchenbar .kt .kl { font-size: 9px; }
+  #kitchenbar .kt b { font-size: 12px; }
+  #kitchenbar .iconbtn { width: 30px; height: 30px; }
+  #kitchenbar .btn { padding: 6px 10px; font-size: 12px; }
+}
