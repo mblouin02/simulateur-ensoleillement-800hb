@@ -106,6 +106,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S.playing) advance(dt);
+  if (S.kitchen) syncKitchenRect();
   if (kTween) stepKTween(now);
   else if (S.kitchen) look.tick(dt);
   else controls.tick(now);
@@ -130,6 +131,7 @@ function frame(now) {
 function onResize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  kRectKey = '';
   if (S.analysis) { drawTimeline(); drawAnnual(); }
 }
 
@@ -492,13 +494,16 @@ function enterKitchen(bi, floor = 0) {
   if (introRunning) endIntro();
   const k = kitchenPose(bi, floor);
   const b = site.buildings[bi];
+  const wasKitchen = !!S.kitchen && !kTween;
   if (!S.kitchen) S.kitchen = { saved: controls.getState() };
   S.kitchen.bi = bi; S.kitchen.floor = floor;
   controls.enabled = false; controls.stopAnim(); controls.vel.set(0, 0, 0);
   document.body.classList.add('kitchen');
   $('kitchenbar').classList.remove('hidden');
+  look.applyFov = null;
   if (!mobile) $('dpad').classList.remove('hidden');
-  $('kAddr').textContent = `${t('kitchenTitle')} · ${b.a ? b.a[0] : ''}`;
+  $('kAddr').textContent = b.a ? b.a[0] : '';
+  if (!wasKitchen) setTimeout(() => S.kitchen && toast(t('kitchenHint'), 3600), 1800);
   $('floorSeg').classList.toggle('hidden', k.floors < 2);
   $('floorSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.v === floor));
   camera.near = 0.1; camera.updateProjectionMatrix();
@@ -511,17 +516,57 @@ function enterKitchen(bi, floor = 0) {
   world.setPin(null);
   // tween camera
   const qTo = new THREE.Quaternion().setFromEuler(new THREE.Euler(k.pitch, k.yaw, 0, 'YXZ'));
-  kTween = { t0: performance.now(), ms: 1700, from: { p: camera.position.clone(), q: camera.quaternion.clone(), fov: camera.fov },
+  const full = { l: 0, t: 0, w: innerWidth, h: innerHeight };
+  kTween = { t0: performance.now(), ms: 1700, from: { p: camera.position.clone(), q: camera.quaternion.clone(), fov: wasKitchen ? look.fov : camera.fov, rect: wasKitchen ? { ...kRect } : full },
     to: { p: k.pos, q: qTo, fov: look.fov },
-    done: () => { look.enabled = true; look.set(k.pos, k.yaw, k.pitch); if ($('btnFrame').classList.contains('on')) $('frame').classList.add('show'); } };
+    done: () => { look.enabled = true; look.applyFov = (f) => applyKitchenProjection(kRect, f); look.set(k.pos, k.yaw, k.pitch); if ($('btnFrame').classList.contains('on')) $('frame').classList.add('show'); } };
   rebuildSunPath(); runAnalysis(); scheduleHash();
+}
+// The kitchen "window" is the screen area left clear by the UI cards. The 3D view is
+// re-centred on it (off-axis projection) and the window frame is fitted to it, so
+// the frame edges and the sill are never hidden behind a panel.
+let kRect = { l: 0, t: 0, w: 1, h: 1 }, kRectKey = '';
+function computeKitchenRect() {
+  const Wv = innerWidth, Hv = innerHeight, small = sheetMQ.matches, g = small ? 10 : 18;
+  let l = g, r = Wv - g, t = g, b = Hv - g;
+  const box = (id) => { const el = $(id); if (!el || el.classList.contains('hidden')) return null; const q = el.getBoundingClientRect(); return q.width && q.height ? q : null; };
+  const top = box('top'); if (top) t = Math.max(t, top.bottom + g);
+  const kb = box('kitchenbar'); if (kb) b = Math.min(b, kb.top - g);
+  if (small) b = Math.min(b, Hv - 132 - g);
+  else {
+    const pn = box('panel'); if (pn) l = Math.max(l, pn.right + g);
+    const dp = box('dpad'); if (dp) b = Math.min(b, dp.top - g);
+    const mc = box('mapctl'); if (mc) r = Math.min(r, mc.left - g);
+  }
+  if (r - l < 160) { l = g; r = Wv - g; }
+  if (b - t < 160) { t = g; b = Hv - g; }
+  return { l: Math.round(l), t: Math.round(t), w: Math.round(r - l), h: Math.round(b - t) };
+}
+function syncKitchenRect() {
+  const R = computeKitchenRect(), key = `${R.l},${R.t},${R.w},${R.h},${innerWidth},${innerHeight}`;
+  if (key === kRectKey) return;
+  kRectKey = key; kRect = R;
+  const st = $('frame').style;
+  st.setProperty('--wl', `${R.l}px`); st.setProperty('--wt', `${R.t}px`);
+  st.setProperty('--ww', `${R.w}px`); st.setProperty('--wh', `${R.h}px`);
+  look.viewH = R.h;
+  if (!kTween && look.applyFov) look.update();
+}
+function applyKitchenProjection(R, fovLook) {
+  const Wv = innerWidth, Hv = innerHeight, cx = R.l + R.w / 2, cy = R.t + R.h / 2;
+  const fw = 2 * Math.max(cx, Wv - cx), fh = 2 * Math.max(cy, Hv - cy);
+  camera.aspect = fw / fh;
+  camera.fov = 2 * Math.atan(Math.tan(fovLook * deg / 2) * fh / R.h) / deg;
+  camera.setViewOffset(fw, fh, fw / 2 - cx, fh / 2 - cy, Wv, Hv);
+  camera.updateProjectionMatrix();
 }
 function stepKTween(now) {
   const a = kTween, k = clamp((now - a.t0) / a.ms, 0, 1), e = easeInOut(k);
   camera.position.lerpVectors(a.from.p, a.to.p, e);
   if (a.arc) camera.position.y += Math.sin(e * Math.PI) * a.arc;
   camera.quaternion.slerpQuaternions(a.from.q, a.to.q, e);
-  camera.fov = a.from.fov + (a.to.fov - a.from.fov) * e; camera.updateProjectionMatrix();
+  const r0 = a.from.rect, r1 = kRect, L = (u, v) => u + (v - u) * e;
+  applyKitchenProjection({ l: L(r0.l, r1.l), t: L(r0.t, r1.t), w: L(r0.w, r1.w), h: L(r0.h, r1.h) }, L(a.from.fov, a.to.fov));
   camera.updateMatrixWorld();
   if (k >= 1) { kTween = null; a.done && a.done(); }
 }
@@ -532,6 +577,7 @@ function exitKitchen() {
   document.body.classList.remove('kitchen');
   $('kitchenbar').classList.add('hidden'); $('dpad').classList.add('hidden');
   S.kitchen = null; kTween = null;
+  look.applyFov = null; camera.clearViewOffset(); camera.aspect = innerWidth / innerHeight;
   camera.fov = 45; camera.near = 0.5; camera.updateProjectionMatrix();
   scene.fog.near = 1600; scene.fog.far = 9500;
   controls.enabled = true;
@@ -648,7 +694,7 @@ function wireUI() {
     world.apply();
     setDate(S.y, S.m, S.d, true); updateTime(); renderPanel(); updateAttrib();
     $('btnSpeed').textContent = speedLabel(S.speed);
-    if (S.kitchen) $('kAddr').textContent = `${t('kitchenTitle')} · ${site.buildings[S.kitchen.bi].a?.[0] || ''}`;
+    if (S.kitchen) $('kAddr').textContent = site.buildings[S.kitchen.bi].a?.[0] || '';
     if (!$('kpick').classList.contains('hidden')) buildKitchenList($('ksearch').value);
   });
   $('btnAbout').addEventListener('click', () => modal(t('aboutTitle'), t('aboutHtml')));

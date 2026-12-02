@@ -243,7 +243,7 @@ export class LookControls {
       const p = this.pointers.get(e.pointerId); if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
       if (this.pointers.size === 1) {
-        const k = THREE.MathUtils.degToRad(this.fov) / dom.clientHeight;
+        const k = THREE.MathUtils.degToRad(this.fov) / (this.viewH || dom.clientHeight);
         this.yaw += dx * k; this.pitch = clamp(this.pitch + dy * k, -1.2, 1.35);
       } else if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -263,7 +263,8 @@ export class LookControls {
     const c = this.camera;
     c.position.copy(this.position);
     c.rotation.order = 'YXZ'; c.rotation.set(this.pitch, this.yaw, 0);
-    if (Math.abs(c.fov - this.fov) > 0.01) { c.fov = this.fov; c.updateProjectionMatrix(); }
+    if (this.applyFov) this.applyFov(this.fov);
+    else if (Math.abs(c.fov - this.fov) > 0.01) { c.fov = this.fov; c.updateProjectionMatrix(); }
     c.updateMatrixWorld();
   }
   tick(dt) {
