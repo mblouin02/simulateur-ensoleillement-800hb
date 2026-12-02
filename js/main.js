@@ -484,7 +484,7 @@ function facadeFor(bi) {
 }
 function kitchenPose(bi, floor) {
   const b = site.buildings[bi], f = facadeFor(bi);
-  const eye = 1.0 + floor * 2.9 + 1.5;
+  const eye = 8.5 * 0.3048 + floor * 2.9;   // 8.5 ft (2.59 m) above ground; +2.9 m per floor
   const pos = W(f.M[0] - f.n[0] * 0.35, f.M[1] - f.n[1] * 0.35, eye);
   const yaw = Math.atan2(-f.n[0], f.n[1]);
   return { f, eye, pos, yaw, pitch: 0.05, floors: Math.max(1, Math.round(b.s || 1)) };
