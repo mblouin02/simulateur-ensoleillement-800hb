@@ -238,9 +238,7 @@ body.kitchen #compare, body.kitchen #mapctl .mapOnly { display: none; }
   #compare .seg button { padding: 8px 12px; font-size: 12px; }
   body.has-point #compare { bottom: calc(146px + var(--safe-b)); }
   .popover { right: 58px; bottom: calc(150px + var(--safe-b)); width: min(300px, calc(100vw - 72px)); }
-  #attrib { bottom: calc(134px + var(--safe-b)); right: 8px; left: 8px; font-size: 8.5px; }
-  body.has-point #attrib, #compare ~ #attrib { }
-  #dpad { display: none; }
+  #attrib { bottom: calc(134px + var(--safe-b)); right: 8px; left: 8px; font-size: 8.5px; }  #dpad { display: none; }
   #kitchenbar { left: 50%; transform: translateX(-50%); bottom: calc(146px + var(--safe-b)); padding: 6px 6px 6px 12px; gap: 8px; }
   #kitchenbar .seg button { padding: 7px 8px; font-size: 12px; }
   body.kitchen #brand { display: none; }
