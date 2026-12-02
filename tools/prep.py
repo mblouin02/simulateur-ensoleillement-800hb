@@ -222,6 +222,19 @@ for e in osm['elements']:
     if year: b['y'] = int(year)
     buildings.append(b)
 
+# south side of rue Meilleur: OSM footprints sit ~0.5-2 m south of the roofs on the imagery.
+# Per-house translation measured by tools/align_meilleur.py (rear-façade edge on Esri imagery).
+_alp = os.path.join(SRC, 'meilleur_align.json')
+if os.path.exists(_alp):
+    _al = json.load(open(_alp, encoding='utf-8'))['houses']
+    n_al = 0
+    for b in buildings:
+        h = _al.get((b.get('a') or [''])[0])
+        if h and (h['dx'] or h['dy']):
+            b['p'] = [[r1(x + h['dx']), r1(y + h['dy'])] for x, y in b['p']]
+            b['sh'] = [h['dx'], h['dy']]; n_al += 1
+    print('rue Meilleur south side: footprints aligned to imagery', n_al)
+
 # trees
 rnd = random.Random(42)
 trees = []
