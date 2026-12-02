@@ -305,7 +305,7 @@ function updatePinState() {
   const dir = A.dirENU(info.az, Math.max(info.alt, 0.002));
   let lit = false;
   if (!night) {
-    const r = engine.test(S.sel.P, dir, S.sel.n, { trees: $('tgTreesCalc').checked, leaf: world.season !== 'bare', detailTrees: world.state.detailTrees, fences: world.state.fences, fenceType: world.state.fenceType });
+    const r = engine.test(S.sel.P, dir, S.sel.n, { trees: $('tgTreesCalc').checked, leaf: world.season !== 'bare', detailTrees: world.state.detailTrees, fences: $('tgTreesCalc').checked && world.state.fences, fenceType: world.state.fenceType });
     lit = world.state.project ? r === 0 : r !== 1;
   }
   world.setPinState(lit, night);
@@ -327,7 +327,7 @@ function scheduleAnalysis() {
 }
 function runAnalysis() {
   if (!S.sel) { renderPanel(); return; }
-  const opts = { trees: $('tgTreesCalc').checked, detailTrees: world.state.detailTrees, fences: world.state.fences, fenceType: world.state.fenceType };
+  const opts = { trees: $('tgTreesCalc').checked, detailTrees: world.state.detailTrees, fences: $('tgTreesCalc').checked && world.state.fences, fenceType: world.state.fenceType };
   const { P, n } = S.sel;
   const day = engine.day(P, n, S.y, S.m, S.d, opts, 1);
   const table = engine.table(P, n, S.y, S.m, S.d, opts);
@@ -590,7 +590,7 @@ function updateFrameShade() {
   const frame = $('frame'), cv = frame.querySelector('.fshade');
   if (!S.kitchen || kTween || !frame.classList.contains('show') || !world.sunInfo) { cv.classList.remove('on'); FS.key = ''; return; }
   const info = world.sunInfo, k = clamp(Math.sin(info.alt) / Math.sin(8 * deg), 0, 1);   // fades in after sunrise
-  const opts = { trees: $('tgTreesCalc').checked, leaf: world.season !== 'bare', detailTrees: world.state.detailTrees, fences: world.state.fences, fenceType: world.state.fenceType };
+  const opts = { trees: $('tgTreesCalc').checked, leaf: world.season !== 'bare', detailTrees: world.state.detailTrees, fences: $('tgTreesCalc').checked && world.state.fences, fenceType: world.state.fenceType };
   const key = [Math.round(S.minutes), S.y, S.m, S.d, kRectKey, S.kitchen.bi, S.kitchen.floor, world.state.project, opts.trees, opts.fences, opts.fenceType, opts.detailTrees, opts.leaf].join('|');
   if (key === FS.key) return;
   FS.key = key;
