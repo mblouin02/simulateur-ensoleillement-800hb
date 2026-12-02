@@ -245,17 +245,13 @@ export class LookControls {
       if (this.pointers.size === 1) {
         const k = THREE.MathUtils.degToRad(this.fov) / (this.viewH || dom.clientHeight);
         this.yaw += dx * k; this.pitch = clamp(this.pitch + dy * k, -1.2, 1.35);
-      } else if (this.pointers.size === 2) {
-        const [a, b] = [...this.pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (this.pd) this.fov = clamp(this.fov * this.pd / d, 20, 90); this.pd = d;
-      }
+      }   // no pinch zoom: the kitchen view keeps a fixed, natural field of view
       this.update();
     });
     const up = (e) => { this.pointers.delete(e.pointerId); this.pd = null; };
     dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up);
     dom.addEventListener('wheel', (e) => {
-      if (!this.enabled) return; e.preventDefault();
-      this.fov = clamp(this.fov * Math.exp(e.deltaY * 0.001), 20, 90); this.update();
+      if (!this.enabled) return; e.preventDefault();   // no wheel zoom in kitchen view
     }, { passive: false });
   }
   set(pos, yaw, pitch = 0.05) { this.position.copy(pos); this.yaw = yaw; this.pitch = pitch; this.update(); }
@@ -279,8 +275,7 @@ export class LookControls {
     if (!this.enabled) return false;
     const map = { ArrowLeft: ['yaw', 1], ArrowRight: ['yaw', -1], ArrowUp: ['pitch', 1], ArrowDown: ['pitch', -1] };
     if (map[e.key]) { this.hold[map[e.key][0]] = down ? map[e.key][1] : 0; return true; }
-    if (down && (e.key === '+' || e.key === '=')) { this.fov = clamp(this.fov / 1.2, 20, 90); this.update(); return true; }
-    if (down && (e.key === '-' || e.key === '_')) { this.fov = clamp(this.fov * 1.2, 20, 90); this.update(); return true; }
+    if (['+', '=', '-', '_'].includes(e.key)) return true;   // swallow zoom keys: no zoom in kitchen view
     return false;
   }
 }
