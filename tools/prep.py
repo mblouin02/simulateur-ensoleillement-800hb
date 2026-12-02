@@ -421,7 +421,8 @@ for l in lots:
     if l is site_lot or not str(l['use'] or '').startswith('Logement'):
         continue
     P = Polygon(l['poly']).buffer(0)
-    if P.distance(lot_poly) > 1.0 or P.boundary.intersection(lot_poly.buffer(1.0)).length < 4:
+    # 'touching' includes lots separated from the project lot only by the ~3 m strip behind rue Meilleur
+    if P.distance(lot_poly) > 4.5 or P.boundary.intersection(lot_poly.buffer(4.5)).length < 4:
         continue
     hs = [Polygon(b['p']).buffer(0) for b in buildings if b.get('a')]
     hs = [h for h in hs if h.intersection(P).area > 0.5 * h.area]
@@ -429,7 +430,7 @@ for l in lots:
         continue
     house = unary_union(hs)
     d_rear, d_front = house.distance(lot_poly), house.distance(streets)
-    keep = lot_poly.buffer(max(d_rear - 0.3, 1.0)).difference(streets.buffer(d_front + 0.5))
+    keep = lot_poly.buffer(max(d_rear - 0.3, P.distance(lot_poly) + 1.0)).difference(streets.buffer(d_front + 0.5))
     fl = P.boundary.intersection(keep).difference(house.buffer(0.4))
     if fl.length > 1:
         fence_parts.append(fl); fence_lots.append(l['addr'])
@@ -470,6 +471,7 @@ print('trees', len(trees), 'roads', len(roads), 'areas', len(areas), 'lots', len
 print('estimated footprints (missing from OSM)', n_est)
 print('intro street point', intro)
 print('fences', len(fences), 'lines,', round(sum(LineString(f).length for f in fences)), 'm, lots', len(fence_lots))
+print('fence lots:', ', '.join(sorted(fence_lots)))
 print('plan px/m', 1 / math.hypot(ga, gc), 'rot', math.degrees(math.atan2(gc, ga)))
 print('size KB', os.path.getsize(os.path.join(ROOT, 'data', 'site.json')) // 1024,
       'plan KB', os.path.getsize(os.path.join(ROOT, 'assets', 'plan_lot.webp')) // 1024)
