@@ -70,6 +70,13 @@ async function boot() {
   world.apply();
   if (world.state.base === 'sat') setBase('sat');
   bar(100);
+  // scripted demos / recordings only (page opened with ?demo): expose a handle to drive the app
+  if (new URLSearchParams(location.search).has('demo')) {
+    window.__sim = { S, A, site, world, controls, look, camera, engine, W, deg, speedLabel, setDate, setMinutes, setPlaying, setFlat, setBase,
+      enterKitchen, exitKitchen, clearSelection, facadeFor, kitchenPose, rebuildSunPath,
+      replayIntro: () => { const f = $('fade'); f.style.transition = 'none'; f.classList.remove('out'); void f.offsetWidth; f.style.transition = ''; intro(); },
+      project: (x, y, z = 0) => { const v = W(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z < 1]; } };
+  }
   requestAnimationFrame(frame);
   await nextFrame(); await nextFrame();
   $('loader').classList.add('gone');
