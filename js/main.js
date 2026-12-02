@@ -893,6 +893,8 @@ function wireUI() {
   };
   $('btnKitchen').addEventListener('click', () => openPicker('kitchen'));
   $('btnYard').addEventListener('click', () => openPicker('yard'));
+  $('btnToYard').addEventListener('click', () => openPicker('yard'));
+  $('btnToKitchen').addEventListener('click', () => openPicker('kitchen'));
   $('btnVR').addEventListener('click', () => toggleVR());
   $('btnLayers2').addEventListener('click', () => { const h = $('layers').classList.toggle('hidden'); $('kpick').classList.add('hidden'); $('vrpop').classList.add('hidden'); $('btnLayers2').classList.toggle('on', !h); });
   $('btnVR2').addEventListener('click', () => toggleVR());
@@ -949,7 +951,7 @@ function wireUI() {
   });
   addEventListener('keyup', (e) => { if (S.kitchen) look.key(e, false); });
   document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('.popover, #btnLayers, #btnLayers2, #btnKitchen, #btnYard, #btnVR, #btnVR2')) closePopovers();
+    if (!e.target.closest('.popover, #btnLayers, #btnLayers2, #btnKitchen, #btnYard, #btnToYard, #btnToKitchen, #btnVR, #btnVR2')) closePopovers();
   });
   renderPanel(); updateAttrib();
 }

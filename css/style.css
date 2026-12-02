@@ -192,6 +192,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12px; font-varian
 #kitchenbar .kt .kl { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); white-space: nowrap; }
 #kitchenbar .kt b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #kitchenbar .seg { flex: none; }
+#btnToKitchen, body.yard #btnToYard { display: none; }
+body.yard #btnToKitchen { display: grid; }
 #kitchenbar .seg button { padding: 6px 9px; font-size: 12px; }
 #kitchenbar .btn { padding: 7px 11px; }
 #vrpop { width: 330px; }
