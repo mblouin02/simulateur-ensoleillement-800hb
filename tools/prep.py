@@ -484,6 +484,47 @@ for g in fence_geom:
     g = g.simplify(0.15)
     fences.append([[r1(x), r1(y)] for x, y in g.coords])
 
+# ---------------------------------------------------------------- backyard centres (backyard view mode)
+# For each addressed house: the part of its lot behind the house (away from the nearest named street);
+# its centroid is where the backyard view stands, looking away from the house. b['yd'] = [x, y, bearing deg].
+_streets_y = unary_union([LineString(r['p']) for r in roads if r.get('n') and len(r['p']) > 1])
+_lotp = [Polygon(l['poly']).buffer(0) for l in lots]
+from shapely.strtree import STRtree as _STR
+_lt = _STR(_lotp)
+from shapely.geometry import Point as _Pt
+from shapely.ops import nearest_points as _np
+n_yd = 0
+for b in buildings:
+    if not b.get('a'):
+        continue
+    hp = Polygon(b['p']).buffer(0); c = hp.centroid
+    cand = [i for i in _lt.query(c) if _lotp[i].contains(c)]
+    if not cand:
+        continue
+    lotp = _lotp[cand[0]]
+    q = _np(c, _streets_y)[1]
+    dx, dy = c.x - q.x, c.y - q.y; L = math.hypot(dx, dy)
+    if L < 1e-6:
+        continue
+    dx, dy = dx / L, dy / L                                   # from the street toward the back of the lot
+    back = max((x - c.x) * dx + (y - c.y) * dy for x, y in b['p'])
+    far = max((x - c.x) * dx + (y - c.y) * dy for x, y in lotp.exterior.coords)
+    if far - back < 2.5:
+        continue
+    # half-plane beyond the back wall (+0.8 m), clipped to the lot
+    big = 500; ox, oy = c.x + dx * (back + 0.8), c.y + dy * (back + 0.8)
+    hpl = Polygon([(ox - dy * big, oy + dx * big), (ox + dy * big, oy - dx * big),
+                   (ox + dy * big + dx * big, oy - dx * big + dy * big), (ox - dy * big + dx * big, oy + dx * big + dy * big)])
+    yard = lotp.intersection(hpl).difference(unary_union([Polygon(o['p']).buffer(0.5) for o in buildings if o is not b and Polygon(o['p']).buffer(0).intersects(lotp)]))
+    if yard.is_empty or yard.area < 10:
+        continue
+    if yard.geom_type != 'Polygon':
+        yard = max(yard.geoms, key=lambda g: g.area)
+    pt = yard.representative_point() if not yard.contains(yard.centroid) else yard.centroid
+    b['yd'] = [r1(pt.x), r1(pt.y), round(math.degrees(math.atan2(dx, dy)) % 360, 1)]
+    n_yd += 1
+print('backyard centres', n_yd)
+
 # ---------------------------------------------------------------- detailed trees (hand-placed from photos)
 _dtp = os.path.join(SRC, 'detailed_trees.json')
 detail_trees = json.load(open(_dtp, encoding='utf-8')) if os.path.exists(_dtp) else []

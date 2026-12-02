@@ -3,6 +3,7 @@ import { World, W } from './world.js';
 import { ShadeEngine } from './shade.js';
 import { MapControls, LookControls, easeInOut, clamp } from './controls.js';
 import * as A from './astro.js';
+import { exportVRImage, exportVRVideo, vrVideoSupported } from './vr.js';
 import { t, getLang, setLang, applyI18n, fmtDur, fmtClock, fmtDate } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -117,6 +118,7 @@ function endIntro(natural) {
 // ---------------------------------------------------------------- frame loop
 let last = performance.now();
 function frame(now) {
+  if (S.exporting) { requestAnimationFrame(frame); return; }
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S.playing) advance(dt);
   if (S.kitchen) syncKitchenRect();
@@ -496,21 +498,28 @@ function facadeFor(bi) {
   }
   return best;
 }
-function kitchenPose(bi, floor) {
+function kitchenPose(bi, floor, mode = 'kitchen') {
   const b = site.buildings[bi], f = facadeFor(bi);
+  if (mode === 'yard') {   // backyard view: eyes at 5 ft 8 in, centre of the backyard, looking away from the house
+    const yd = b.yd || [f.M[0] + f.n[0] * 5, f.M[1] + f.n[1] * 5, Math.atan2(f.n[0], f.n[1]) / deg];
+    return { f, eye: 68 * 0.0254, pos: W(yd[0], yd[1], 68 * 0.0254), yaw: -yd[2] * deg, pitch: 0.02, floors: 1, yd };
+  }
   const eye = 8.5 * 0.3048 + floor * 2.9;   // 8.5 ft (2.59 m) above ground; +2.9 m per floor
   const pos = W(f.M[0] - f.n[0] * 0.35, f.M[1] - f.n[1] * 0.35, eye);
   const yaw = Math.atan2(-f.n[0], f.n[1]);
   return { f, eye, pos, yaw, pitch: 0.05, floors: Math.max(1, Math.round(b.s || 1)) };
 }
-function enterKitchen(bi, floor = 0) {
+function enterKitchen(bi, floor = 0, mode) {
   closePopovers(); hideTooltip();
   if (introRunning) endIntro();
-  const k = kitchenPose(bi, floor);
+  mode = mode || (S.kitchen && S.kitchen.mode) || 'kitchen';
+  const k = kitchenPose(bi, floor, mode);
   const b = site.buildings[bi];
   const wasKitchen = !!S.kitchen && !kTween;
   if (!S.kitchen) S.kitchen = { saved: controls.getState() };
-  S.kitchen.bi = bi; S.kitchen.floor = floor;
+  S.kitchen.bi = bi; S.kitchen.floor = floor; S.kitchen.mode = mode;
+  document.body.classList.toggle('yard', mode === 'yard');
+  $('kMode').textContent = t(mode === 'yard' ? 'yardView' : 'kitchen');
   controls.enabled = false; controls.stopAnim(); controls.vel.set(0, 0, 0);
   document.body.classList.add('kitchen');
   $('kitchenbar').classList.remove('hidden');
@@ -518,24 +527,25 @@ function enterKitchen(bi, floor = 0) {
   if (!mobile) $('dpad').classList.remove('hidden');
   $('kAddr').textContent = b.a ? b.a[0] : '';
   if (!wasKitchen) setTimeout(() => S.kitchen && toast(t('kitchenHint'), 3600), 1800);
-  $('floorSeg').classList.toggle('hidden', k.floors < 2);
+  $('floorSeg').classList.toggle('hidden', k.floors < 2 || mode === 'yard');
   $('floorSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.v === floor));
   camera.near = 0.1; camera.updateProjectionMatrix();
   scene.fog.near = 900; scene.fog.far = 8000;
   // analysis point: bottom of the window, 7 ft above ground (+2.9 m per floor), centre of the
   // façade wall facing the project, 5 cm outside it
+  // (backyard view: analysis on the ground at the centre of the yard)
   const sill = 7 * 0.3048 + floor * 2.9;
-  const P = [k.f.M[0] + k.f.n[0] * 0.05, k.f.M[1] + k.f.n[1] * 0.05, sill];
-  const n = [k.f.n[0], k.f.n[1], 0];
-  S.sel = { P, n, Pw: W(...P), nw: W(n[0], n[1], 0), bi, kind: 'existing',
-    title: b.a ? b.a[0] : '', sub: `${t('kitchen')} · ${floor ? t('floorUp') : t('floorGround')} · ${t('sillPoint')}` };
+  const P = mode === 'yard' ? [k.yd[0], k.yd[1], 0.05] : [k.f.M[0] + k.f.n[0] * 0.05, k.f.M[1] + k.f.n[1] * 0.05, sill];
+  const n = mode === 'yard' ? [0, 0, 1] : [k.f.n[0], k.f.n[1], 0];
+  S.sel = { P, n, Pw: W(...P), nw: W(n[0], n[1], n[2]), bi, kind: mode === 'yard' ? 'ground' : 'existing',
+    title: b.a ? b.a[0] : '', sub: mode === 'yard' ? `${t('yardView')} · ${t('yardPoint')}` : `${t('kitchen')} · ${floor ? t('floorUp') : t('floorGround')} · ${t('sillPoint')}` };
   world.setPin(null);
   // tween camera
   const qTo = new THREE.Quaternion().setFromEuler(new THREE.Euler(k.pitch, k.yaw, 0, 'YXZ'));
   const full = { l: 0, t: 0, w: innerWidth, h: innerHeight };
   kTween = { t0: performance.now(), ms: 1700, from: { p: camera.position.clone(), q: camera.quaternion.clone(), fov: wasKitchen ? look.fov : camera.fov, rect: wasKitchen ? { ...kRect } : full },
     to: { p: k.pos, q: qTo, fov: look.fov },
-    done: () => { look.enabled = true; look.applyFov = (f) => applyKitchenProjection(kRect, f); look.set(k.pos, k.yaw, k.pitch); if ($('btnFrame').classList.contains('on')) $('frame').classList.add('show'); } };
+    done: () => { look.enabled = true; look.applyFov = (f) => applyKitchenProjection(kRect, f); look.set(k.pos, k.yaw, k.pitch); if (mode === 'kitchen' && $('btnFrame').classList.contains('on')) $('frame').classList.add('show'); } };
   rebuildSunPath(); runAnalysis(); scheduleHash();
 }
 // The kitchen "window" is the screen area left clear by the UI cards. The 3D view is
@@ -652,7 +662,7 @@ function exitKitchen() {
   if (!S.kitchen) return;
   const saved = S.kitchen.saved, bi = S.kitchen.bi;
   look.enabled = false; $('frame').classList.remove('show');
-  document.body.classList.remove('kitchen');
+  document.body.classList.remove('kitchen', 'yard');
   $('kitchenbar').classList.add('hidden'); $('dpad').classList.add('hidden');
   S.kitchen = null; kTween = null;
   look.applyFov = null; camera.clearViewOffset(); camera.aspect = innerWidth / innerHeight;
@@ -682,12 +692,13 @@ function buildKitchenList(q = '') {
     S.addrIndex.sort((x, y) => x.dist - y.dist);
   }
   // the two most recently opened addresses go first (only when not searching)
-  const recent = qq ? [] : recentKitchen().map((a) => S.addrIndex.find((x) => x.a === a)).filter(Boolean);
-  const rest = (qq ? S.addrIndex.filter((x) => qq.split(/\s+/).every((w) => x.key.includes(w))) : S.addrIndex.filter((x) => x.dist < 120 && !recent.includes(x))).slice(0, 60);
+  const okMode = (x) => S.pickMode !== 'yard' || !!site.buildings[x.i].yd;
+  const recent = qq ? [] : recentKitchen().map((a) => S.addrIndex.find((x) => x.a === a)).filter((x) => x && okMode(x));
+  const rest = (qq ? S.addrIndex.filter((x) => qq.split(/\s+/).every((w) => x.key.includes(w))) : S.addrIndex.filter((x) => x.dist < 120 && !recent.includes(x))).filter(okMode).slice(0, 60);
   const item = (x, k, cls = '') => `<button data-i="${x.i}" data-a="${esc(x.a)}" class="${[cls, k === 0 ? 'hl' : ''].join(' ').trim()}"><span>${cls ? '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>' : ''}${esc(x.a)}</span><small>${x.s ? `${x.s} ${t('storeys')} · ` : ''}${Math.round(x.dist)} m</small></button>`;
   $('klist').innerHTML = (recent.length ? `<div class="ksec">${t('recent')}</div>${recent.map((x, k) => item(x, k, 'recent')).join('')}<div class="ksec">${t('kitchenNearby')}</div>` : '')
     + (rest.map((x, k) => item(x, recent.length ? -1 : k)).join('') || `<div class="muted" style="padding:8px">—</div>`);
-  $('klist').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { pushRecentKitchen(b.dataset.a); enterKitchen(+b.dataset.i, 0); }));
+  $('klist').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { pushRecentKitchen(b.dataset.a); enterKitchen(+b.dataset.i, 0, S.pickMode || 'kitchen'); }));
 }
 function recentKitchen() {
   try { const v = JSON.parse(localStorage.getItem('kitchenRecent') || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 2) : []; } catch (e) { return []; }
@@ -702,7 +713,7 @@ function rebuildSunPath() {
   if (!world) return;
   world.state.sunPath = $('tgSunPath').checked;
   let center, radius;
-  if (S.kitchen) { const k = kitchenPose(S.kitchen.bi, S.kitchen.floor); center = k.pos; radius = 2500; }
+  if (S.kitchen) { const k = kitchenPose(S.kitchen.bi, S.kitchen.floor, S.kitchen.mode); center = k.pos; radius = 2500; }
   else if (S.sel) { center = S.sel.Pw.clone(); radius = 170; }
   else { center = W(world.lotCentroid[0], world.lotCentroid[1], 0); radius = 230; }
   world.buildSunPath(S.y, S.m, S.d, center, radius, (h) => (getLang() === 'fr' ? `${h} h` : `${h}:00`));
@@ -740,7 +751,7 @@ function modal(title, html) {
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('.close')) close(); });
   document.body.appendChild(m);
 }
-function closePopovers() { $('layers').classList.add('hidden'); $('kpick').classList.add('hidden'); $('btnLayers').classList.remove('on'); }
+function closePopovers() { if (S.exporting) return; $('layers').classList.add('hidden'); $('kpick').classList.add('hidden'); $('vrpop').classList.add('hidden'); $('btnLayers2').classList.remove('on'); $('btnLayers').classList.remove('on'); }
 function updateCompass() {
   $('compassNeedle').style.transform = `rotate(${-controls.heading / deg}deg)`;
   $('btnTilt').textContent = controls.tilt > 0.15 ? '2D' : '3D';
@@ -767,6 +778,52 @@ async function setBase(v) {
   world.apply(); updateAttrib();
   if (v === 'sat') { await world.loadSatellite(); world.apply(); updateAttrib(); }
 }
+// ---------------------------------------------------------------- VR (360°) exports
+function toggleVR() {
+  if (S.exporting) return;
+  const h = $('vrpop').classList.toggle('hidden'); $('layers').classList.add('hidden'); $('kpick').classList.add('hidden');
+  if (!h) { $('vrVid').disabled = !vrVideoSupported(); $('vrNoVid').classList.toggle('hidden', vrVideoSupported()); $('vrProg').classList.add('hidden'); }
+}
+function vrViewpoint() {
+  // kitchen: just outside the window (inside the wall the house would be see-through); otherwise the camera
+  let pos = camera.position.clone();
+  if (S.kitchen && S.kitchen.mode !== 'yard') {
+    const k = kitchenPose(S.kitchen.bi, S.kitchen.floor);
+    pos = W(k.f.M[0] + k.f.n[0] * 0.3, k.f.M[1] + k.f.n[1] * 0.3, k.eye);
+  }
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  return { pos, yaw: Math.atan2(-dir.x, -dir.z) };
+}
+function vrName() {
+  const where = S.kitchen ? (site.buildings[S.kitchen.bi].a?.[0] || 'vue').split(' ')[0] + (S.kitchen.mode === 'yard' ? '_cour' : '_cuisine') : 'vue';
+  return `800HB_${where}_${S.y}-${String(S.m).padStart(2, '0')}-${String(S.d).padStart(2, '0')}`;
+}
+async function runVR(kind) {
+  if (S.exporting) return;
+  const { pos, yaw } = vrViewpoint();
+  const wasPlaying = S.playing; setPlaying(false);
+  S.exporting = true; S.vrCancel = false;
+  $('vrProg').classList.remove('hidden'); $('vrBar').style.width = '0%';
+  $('vrMsg').textContent = t(kind === 'image' ? 'vrRenderingImg' : 'vrRenderingVid');
+  $('vrImg').disabled = $('vrVid').disabled = true; $('vrCancel').classList.toggle('hidden', kind === 'image');
+  await new Promise((r) => setTimeout(r, 60));
+  const ctx = { renderer, scene, world, pos, yaw, mobile, name: vrName() + (kind === 'image' ? `_${fmtClock(S.minutes).replace(/[: h]+/g, 'h')}` : '_24h'),
+    setMinutes: (m) => world.setTime(A.localToUTC(S.y, S.m, S.d, m)),
+    onProgress: (f) => { $('vrBar').style.width = `${Math.round(f * 100)}%`; $('vrMsg').textContent = `${t('vrRenderingVid')} ${Math.round(f * 100)} %`; },
+    cancelled: () => S.vrCancel };
+  try {
+    if (kind === 'image') await exportVRImage(ctx); else await exportVRVideo(ctx);
+    $('vrBar').style.width = '100%'; $('vrMsg').textContent = t('vrDone');
+  } catch (e) {
+    $('vrMsg').textContent = e.message === 'cancelled' ? t('vrCancelled') : `${t('vrFailed')} (${e.message})`;
+  } finally {
+    S.exporting = false;
+    $('vrImg').disabled = false; $('vrVid').disabled = !vrVideoSupported(); $('vrCancel').classList.add('hidden');
+    updateTime(); onResize();
+    if (wasPlaying) setPlaying(true);
+  }
+}
+
 function setFenceType(v) {
   world.setFenceType(v);
   $('fenceSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === v));
@@ -787,7 +844,7 @@ function wireUI() {
     world.apply();
     setDate(S.y, S.m, S.d, true); updateTime(); renderPanel(); updateAttrib();
     $('btnSpeed').textContent = speedLabel(S.speed);
-    if (S.kitchen) $('kAddr').textContent = site.buildings[S.kitchen.bi].a?.[0] || '';
+    if (S.kitchen) { $('kAddr').textContent = site.buildings[S.kitchen.bi].a?.[0] || ''; $('kMode').textContent = t(S.kitchen.mode === 'yard' ? 'yardView' : 'kitchen'); }
     if (!$('kpick').classList.contains('hidden')) buildKitchenList($('ksearch').value);
   });
   $('btnAbout').addEventListener('click', () => modal(t('aboutTitle'), t('aboutHtml')));
@@ -820,11 +877,23 @@ function wireUI() {
   $('btnCompass').addEventListener('click', () => controls.flyTo({ heading: 0 }, 600));
   $('btnTilt').addEventListener('click', () => controls.flyTo({ tilt: controls.tilt > 0.15 ? 0 : 0.95 }, 700));
   $('btnLayers').addEventListener('click', () => { const h = $('layers').classList.toggle('hidden'); $('kpick').classList.add('hidden'); $('btnLayers').classList.toggle('on', !h); });
-  $('btnKitchen').addEventListener('click', () => {
+  const openPicker = (mode) => {
     if (S.kitchen) { exitKitchen(); return; }
-    const h = $('kpick').classList.toggle('hidden'); $('layers').classList.add('hidden');
-    if (!h) { buildKitchenList($('ksearch').value); if (!mobile) $('ksearch').focus(); }
-  });
+    const same = S.pickMode === mode && !$('kpick').classList.contains('hidden');
+    S.pickMode = mode;
+    $('kpick').querySelector('[data-i18n="kitchenModeTitle"]').textContent = t(mode === 'yard' ? 'yardModeTitle' : 'kitchenModeTitle');
+    $('kpick').querySelector('[data-i18n="kitchenModeDesc"]').textContent = t(mode === 'yard' ? 'yardModeDesc' : 'kitchenModeDesc');
+    $('kpick').classList.toggle('hidden', same); $('layers').classList.add('hidden'); $('vrpop').classList.add('hidden');
+    if (!same) { buildKitchenList($('ksearch').value); if (!mobile) $('ksearch').focus(); }
+  };
+  $('btnKitchen').addEventListener('click', () => openPicker('kitchen'));
+  $('btnYard').addEventListener('click', () => openPicker('yard'));
+  $('btnVR').addEventListener('click', () => toggleVR());
+  $('btnLayers2').addEventListener('click', () => { const h = $('layers').classList.toggle('hidden'); $('kpick').classList.add('hidden'); $('vrpop').classList.add('hidden'); $('btnLayers2').classList.toggle('on', !h); });
+  $('btnVR2').addEventListener('click', () => toggleVR());
+  $('vrImg').addEventListener('click', () => runVR('image'));
+  $('vrVid').addEventListener('click', () => runVR('video'));
+  $('vrCancel').addEventListener('click', () => { S.vrCancel = true; });
   $('ksearch').addEventListener('input', (e) => buildKitchenList(e.target.value));
   $('ksearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = $('klist').querySelector('button'); b && b.click(); } });
   // layers
@@ -875,7 +944,7 @@ function wireUI() {
   });
   addEventListener('keyup', (e) => { if (S.kitchen) look.key(e, false); });
   document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('.popover, #btnLayers, #btnKitchen')) closePopovers();
+    if (!e.target.closest('.popover, #btnLayers, #btnLayers2, #btnKitchen, #btnYard, #btnVR, #btnVR2')) closePopovers();
   });
   renderPanel(); updateAttrib();
 }
@@ -890,7 +959,7 @@ function writeHash() {
   const st = S.kitchen ? S.kitchen.saved : controls.getState();
   p.set('v', [st.target.x, -st.target.z, st.distance, st.heading / deg, st.tilt / deg].map((v) => Math.round(v * 10) / 10).join(','));
   if (S.sel && !S.kitchen) p.set('p', [...S.sel.P, ...S.sel.n].map((v) => Math.round(v * 100) / 100).join(',') + `,${S.sel.kind[0]},${S.sel.bi ?? ''}`);
-  if (S.kitchen) p.set('k', `${S.kitchen.bi},${S.kitchen.floor}`);
+  if (S.kitchen) p.set('k', `${S.kitchen.bi},${S.kitchen.floor}${S.kitchen.mode === 'yard' ? ',y' : ''}`);
   if (!world.state.project) p.set('np', '1');
   if (world.state.flat) p.set('m', 'flat');
   if (world.state.base === 'map') p.set('b', 'map');
@@ -922,7 +991,7 @@ function readHash() {
     if (kind === 'project') hit.kind = 'ground';
     selectHit(hit);
   }
-  if (p.get('k')) { const [bi, fl] = p.get('k').split(',').map(Number); setTimeout(() => enterKitchen(bi, fl || 0), 300); }
+  if (p.get('k')) { const k = p.get('k').split(','); setTimeout(() => enterKitchen(+k[0], +k[1] || 0, k[2] === 'y' ? 'yard' : 'kitchen'), 300); }
   return true;
 }
 

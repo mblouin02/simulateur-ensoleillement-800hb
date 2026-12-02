@@ -96,6 +96,8 @@
   <!-- map controls -->
   <nav id="mapctl">
     <button class="ctl" id="btnLayers" data-i18n-title="layers"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5zM3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
+    <button class="ctl" id="btnYard" data-i18n-title="yardView"><svg class="i" viewBox="0 0 24 24"><path d="M12 21v-7M12 14c-3.6 0-6.3-2.3-6.3-5.3a6.3 6.3 0 0 1 12.6 0c0 3-2.7 5.3-6.3 5.3zM5 21h14"/></svg></button>
+    <button class="ctl" id="btnVR" data-i18n-title="vrTitle"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 8.5h17a1 1 0 0 1 1 1v5.5a2 2 0 0 1-2 2h-3.6l-2.2-2.6a1 1 0 0 0-1.4 0L10.1 17H4.5a2 2 0 0 1-2-2V9.5a1 1 0 0 1 1-1z"/><circle cx="7.5" cy="12.4" r="1.6"/><circle cx="16.5" cy="12.4" r="1.6"/></svg></button>
     <button class="ctl" id="btnKitchen" data-i18n-title="kitchen"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M12 3.5v17M4 12h16M4 20.5h16"/></svg></button>
     <button class="ctl mapOnly" id="btnCompass" data-i18n-title="compass"><svg class="i" viewBox="0 0 24 24" id="compassNeedle"><path d="M12 3l3.5 9H8.5z" fill="#ff5a4e" stroke="#ff5a4e"/><path d="M12 21l-3.5-9h7z" fill="#cfd6e0" stroke="#cfd6e0"/></svg></button>
     <button class="ctl text mapOnly" id="btnTilt">2D</button>
@@ -130,11 +132,24 @@
     <div id="klist"></div>
   </div>
 
+  <!-- VR export -->
+  <div id="vrpop" class="popover card hidden">
+    <div class="kphead"><div class="kpicon"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 8.5h17a1 1 0 0 1 1 1v5.5a2 2 0 0 1-2 2h-3.6l-2.2-2.6a1 1 0 0 0-1.4 0L10.1 17H4.5a2 2 0 0 1-2-2V9.5a1 1 0 0 1 1-1z"/></svg></div>
+      <div><b data-i18n="vrTitle"></b><span data-i18n="vrDesc"></span></div></div>
+    <button class="btn vrbtn" id="vrImg" data-i18n="vrImage"></button>
+    <button class="btn vrbtn" id="vrVid" data-i18n="vrVideo"></button>
+    <p class="muted vrnote hidden" id="vrNoVid" data-i18n="vrNoVideo"></p>
+    <div id="vrProg" class="hidden"><div class="bar"><i id="vrBar"></i></div><p class="vrnote" id="vrMsg"></p><button class="btn hidden" id="vrCancel" data-i18n="vrCancel"></button></div>
+    <p class="muted vrnote" data-i18n="vrHelp"></p>
+  </div>
+
   <!-- kitchen bar -->
   <div id="kitchenbar" class="card hidden">
-    <div class="kt" data-i18n-title="kitchenHint"><span class="kl" data-i18n="kitchen"></span><b id="kAddr"></b></div>
+    <div class="kt" data-i18n-title="kitchenHint"><span class="kl" id="kMode"></span><b id="kAddr"></b></div>
     <div class="seg" id="floorSeg"><button data-v="0" class="on" data-i18n="floorGround"></button><button data-v="1" data-i18n="floorUp"></button></div>
     <button class="iconbtn on" id="btnFrame" data-i18n-title="windowFrame"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/></svg></button>
+    <button class="iconbtn" id="btnLayers2" data-i18n-title="layers"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5zM3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
+    <button class="iconbtn" id="btnVR2" data-i18n-title="vrTitle"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 8.5h17a1 1 0 0 1 1 1v5.5a2 2 0 0 1-2 2h-3.6l-2.2-2.6a1 1 0 0 0-1.4 0L10.1 17H4.5a2 2 0 0 1-2-2V9.5a1 1 0 0 1 1-1z"/><circle cx="7.5" cy="12.4" r="1.6"/><circle cx="16.5" cy="12.4" r="1.6"/></svg></button>
     <button class="btn primary" id="btnExit"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span data-i18n="exit"></span></button>
   </div>
   <div id="dpad" class="hidden">
