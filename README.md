@@ -31,6 +31,7 @@ et place Fleury); erreur résiduelle < 0,7 m, échelle 3,79 px/m (barre d’éch
 - Maisons du côté sud de la rue Meilleur : empreintes OSM déplacées vers le nord (0 à 2,4 m, médiane ~1 m) pour aligner la façade arrière sur le bord des toits de l’imagerie Esri (les maisons du 10510 au 10640, même modèle, sont orientées comme le 10610 et leurs façades avant et arrière placées exactement sur celles du 10610) (`tools/align_meilleur.py` → `tools/src/meilleur_align.json`, appliqué par `prep.py`).
 - Maisons : 1 étage ≈ 5,2 m, 2 étages ≈ 8,1 m, 3 étages ≈ 10,7 m (rez-de-chaussée surélevé ~1 m).
 - Terrain plat. Arbres : hauteur 8–14 m, feuillage de mai à octobre (optionnel dans le calcul).
+- Rangée d’arbres entre la rue Meilleur et le projet : 101 couronnes détectées sur l’imagerie Esri (`tools/treeline.py` → `tools/src/treeline.json`, modifiable à la main), hauteur estimée d’après le diamètre de la couronne (8 à 18 m); feuillus selon les saisons, conifères verts toute l’année; activable dans les couches.
 - Clôtures à piquets de 1,5 m (5 pi), 50 % ajourées (piquets et espaces de 9 cm, testés un à un dans le calcul), autour des cours arrière des 30 lots qui touchent le terrain du projet (ou n’en sont séparés que par la bande de ~3 m derrière la rue Meilleur) (ligne arrière + côtés jusqu’à la maison), générées à partir des limites de lots; comptées comme ombre existante (désactivables dans les couches).
 - Une surface tournée à l’opposé du soleil compte comme ombragée.
 

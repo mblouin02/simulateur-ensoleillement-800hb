@@ -12,6 +12,17 @@ export class ShadeEngine {
     const F = site.fences;
     this.fences = F ? { h: F.h, segs: fenceSegs(F.lines) } : null;
     this.trees = site.trees.map(([x, y, h, r]) => ({ x, y, z: h - r * 0.9, r: r * 0.92 }));
+    // tree line along rue Meilleur: deciduous crowns as spheres, evergreen cones as two stacked spheres
+    const TL = site.treeLine;
+    this.tlDec = []; this.tlEver = [];
+    if (TL) {
+      for (const [x, y, h, r, e] of TL.trees) {
+        if (e) { this.tlEver.push({ x, y, z: 2 + (h - 2) * 0.3, r: r * 0.85 }, { x, y, z: 2 + (h - 2) * 0.62, r: r * 0.55 }); }
+        else this.tlDec.push({ x, y, z: h - r * 0.9, r: r * 0.92 });
+      }
+      const rep = new Set(TL.replaces);
+      this.treesNoRep = this.trees.filter((_, i) => !rep.has(i));
+    } else this.treesNoRep = this.trees;
   }
 
   /** Is point P (x,y,z) shaded for unit direction d (E,N,U)? returns 0 lit, 1 by existing/self, 2 by project only */
@@ -20,7 +31,12 @@ export class ShadeEngine {
     if (n && n[0] * d[0] + n[1] * d[1] + n[2] * d[2] <= 0.0) return 1; // surface faces away from the sun
     if (hitAny(this.existing, P, d)) return 1;
     if (opts.fences !== false && hitFences(this.fences, P, d)) return 1;
-    if (opts.trees && hitTrees(this.trees, P, d)) return 1;
+    if (opts.trees) {
+      const line = opts.treeLine !== false && this.tlEver.length;
+      if (opts.leaf !== false && hitTrees(line ? this.treesNoRep : this.trees, P, d)) return 1;
+      if (line && hitTrees(this.tlEver, P, d)) return 1;
+      if (line && opts.leaf !== false && hitTrees(this.tlDec, P, d)) return 1;
+    }
     if (hitAny(this.project, P, d)) return 2;
     return 0;
   }
@@ -31,7 +47,7 @@ export class ShadeEngine {
     const res = { y, m, d, rise: st.rise, set: st.set, step, samples: [] };
     if (st.rise === null || st.set === null) return res;
     const t0 = Math.ceil(st.rise), t1 = Math.floor(st.set);
-    const tOpts = { ...opts, trees: opts.trees && leafOn(m, d) };
+    const tOpts = { ...opts, leaf: leafOn(m, d) };
     let withMin = 0, woMin = 0;
     const samples = new Uint8Array(Math.max(0, Math.floor((t1 - t0) / step) + 1));
     for (let i = 0; i < samples.length; i++) {

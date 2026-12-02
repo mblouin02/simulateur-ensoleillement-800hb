@@ -484,6 +484,16 @@ for g in fence_geom:
     g = g.simplify(0.15)
     fences.append([[r1(x), r1(y)] for x, y in g.coords])
 
+# ---------------------------------------------------------------- tree line (rue Meilleur side)
+# Crowns detected on the imagery by tools/treeline.py. OSM trees standing inside it are replaced.
+_tlp = os.path.join(SRC, 'treeline.json')
+tree_line = None
+if os.path.exists(_tlp):
+    _tl = json.load(open(_tlp, encoding='utf-8'))
+    _rep = [i for i, t in enumerate(trees) if any(math.hypot(t[0] - c[0], t[1] - c[1]) < max(2.5, c[3]) for c in _tl)]
+    tree_line = dict(trees=_tl, replaces=_rep)
+    print('tree line crowns', len(_tl), 'evergreen', sum(c[4] for c in _tl), 'replaces OSM trees', _rep)
+
 site = dict(
     origin=dict(lat=LAT0, lon=LON0),
     lot=[[r1(x), r1(y)] for x, y in LOT],
@@ -497,6 +507,7 @@ site = dict(
     plan=dict(img='assets/plan_lot.webp', corners=[[r1(x), r1(y)] for x, y in corners]),
     intro=intro,
     fences=dict(h=FENCE_H, lines=fences),
+    treeLine=tree_line,
     treeZone=dict(polys=[[[r1(x), r1(y)] for x, y in list(zp.exterior.coords)[:-1]] for zp in zone_polys], labels=zone_labels),
     sources=dict(
         plan="Plan d'implantation phase 2, Atelier Chaloub — présentation consultation publique 2025-06-26, diapo 21",

@@ -159,8 +159,8 @@ export class World {
     this.r = renderer; this.scene = scene; this.site = site; this.mobile = !!opts.mobile;
     this.lat = site.origin.lat; this.lon = site.origin.lon;
     this.pickables = [];
-    this.state = { project: true, flat: false, base: 'sat', trees: true, fences: true, labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
-    this._lights(); this._sky(); this._ground(); this._existing(); this._fences(); this._project(); this._trees();
+    this.state = { project: true, flat: false, base: 'sat', trees: true, treeLine: true, fences: true, labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
+    this._lights(); this._sky(); this._ground(); this._existing(); this._fences(); this._project(); this._trees(); this._treeLine();
     this._planOverlay(); this._treeZone(); this._markers();
     this.lotCentroid = this.site.lot.reduce((a, p) => [a[0] + p[0] / this.site.lot.length, a[1] + p[1] / this.site.lot.length], [0, 0]);
   }
@@ -646,6 +646,44 @@ export class World {
     this.season = null;
   }
 
+  /** Tree line between rue Meilleur and the project (crowns detected on the imagery). */
+  _treeLine() {
+    this.treeLineGroup = new THREE.Group(); this.scene.add(this.treeLineGroup);
+    const TL = this.site.treeLine; if (!TL) return;
+    const dec = TL.trees.filter((t) => !t[4]), ever = TL.trees.filter((t) => t[4]);
+    const r = rng(77), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+    const trunkG = new THREE.CylinderGeometry(0.16, 0.3, 1, 6); trunkG.translate(0, 0.5, 0);
+    const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x6e5040, roughness: 1 }), TL.trees.length);
+    TL.trees.forEach(([x, y, h], i) => { m.compose(W(x, y, 0), q, new THREE.Vector3(1, h * 0.75, 1)); trunks.setMatrixAt(i, m); });
+    // deciduous: 2-3 overlapping lumps per crown for a fuller, irregular canopy
+    const lumpG = new THREE.IcosahedronGeometry(1, 1);
+    this.tlMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+    const lumps = [];
+    for (const [x, y, h, rad] of dec) {
+      const n = rad > 4 ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        const a = r() * 6.28, off = k ? rad * (0.3 + r() * 0.2) : 0, s = k ? rad * (0.62 + r() * 0.15) : rad * 0.92;
+        lumps.push([x + Math.cos(a) * off, y + Math.sin(a) * off, h - rad * 0.9 + (k ? (r() - 0.3) * rad * 0.5 : 0), s, r()]);
+      }
+    }
+    this.tlCrowns = new THREE.InstancedMesh(lumpG, this.tlMat, lumps.length);
+    this.tlHue = lumps.map((l) => l[4]);
+    lumps.forEach(([x, y, z, s], i) => { m.compose(W(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6.28, 0)), new THREE.Vector3(s, s * 1.05, s)); this.tlCrowns.setMatrixAt(i, m); });
+    // evergreens: two stacked cones, dark green all year
+    const coneG = new THREE.ConeGeometry(1, 1, 8); coneG.translate(0, 0.5, 0);
+    const everMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true, vertexColors: false });
+    const cones = new THREE.InstancedMesh(coneG, everMat, Math.max(1, ever.length * 2)); cones.count = ever.length * 2;
+    const ec = new THREE.Color();
+    ever.forEach(([x, y, h, rad], i) => {
+      m.compose(W(x, y, 1.6), q, new THREE.Vector3(rad, (h - 1.6) * 0.62, rad)); cones.setMatrixAt(2 * i, m);
+      m.compose(W(x, y, 1.6 + (h - 1.6) * 0.38), q, new THREE.Vector3(rad * 0.7, (h - 1.6) * 0.62, rad * 0.7)); cones.setMatrixAt(2 * i + 1, m);
+      ec.set(['#2f5a36', '#355f3a', '#2a5131'][i % 3]); cones.setColorAt(2 * i, ec); cones.setColorAt(2 * i + 1, ec);
+    });
+    for (const o of [trunks, this.tlCrowns, cones]) { o.castShadow = true; o.receiveShadow = true; }
+    this.treeLineGroup.add(trunks, this.tlCrowns, cones);
+    this.tlReplaces = TL.replaces;
+  }
+
   setSeason(m, d) {
     const doy = (m - 1) * 30.5 + d;
     let key;
@@ -661,6 +699,12 @@ export class World {
     }[key];
     for (let i = 0; i < n; i++) { c.set(pal[Math.floor(this.treeHue[i] * pal.length)]); this.crowns.setColorAt(i, c); }
     this.crowns.instanceColor.needsUpdate = true;
+    if (this.tlCrowns) {
+      for (let i = 0; i < this.tlHue.length; i++) { c.set(pal[Math.floor(this.tlHue[i] * pal.length)]); this.tlCrowns.setColorAt(i, c); }
+      this.tlCrowns.instanceColor.needsUpdate = true;
+      this.tlMat.wireframe = key === 'bare'; this.tlMat.transparent = key === 'bare'; this.tlMat.opacity = key === 'bare' ? 0.35 : 1; this.tlMat.needsUpdate = true;
+      this.tlCrowns.castShadow = key !== 'bare';
+    }
     this.crownMat.wireframe = key === 'bare';
     this.crownMat.transparent = key === 'bare'; this.crownMat.opacity = key === 'bare' ? 0.35 : 1;
     this.crownMat.needsUpdate = true;
@@ -808,6 +852,16 @@ export class World {
     if (this.projectLabels) this.projectLabels.visible = s.labels && show3d;
     // trees
     this.treeGroup.visible = s.trees && show3d;
+    this.treeLineGroup.visible = s.treeLine && show3d;
+    if (this.tlReplaces && this.tlReplaces.length && this._tlRepState !== s.treeLine) {   // hide OSM trees the line replaces
+      this._tlRepState = s.treeLine; const mm = new THREE.Matrix4();
+      if (!this._tlRepSaved) this._tlRepSaved = this.tlReplaces.map((i) => { const a = new THREE.Matrix4(), b = new THREE.Matrix4(); this.trunks.getMatrixAt(i, a); this.crowns.getMatrixAt(i, b); return [a, b]; });
+      this.tlReplaces.forEach((i, k) => {
+        if (s.treeLine) { mm.makeScale(0, 0, 0); this.trunks.setMatrixAt(i, mm); this.crowns.setMatrixAt(i, mm); }
+        else { this.trunks.setMatrixAt(i, this._tlRepSaved[k][0]); this.crowns.setMatrixAt(i, this._tlRepSaved[k][1]); }
+      });
+      this.trunks.instanceMatrix.needsUpdate = true; this.crowns.instanceMatrix.needsUpdate = true;
+    }
     // ground layers
     const sat = s.base === 'sat' && !!this.satReady;
     this.groundMap.visible = !sat;
