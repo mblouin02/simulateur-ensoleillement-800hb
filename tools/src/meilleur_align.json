@@ -275,9 +275,10 @@
    "ny": -0.9169,
    "south_edge": 0.3,
    "south_edge_conf": 2.4,
-   "shift": -0.7,
-   "dx": 0.279,
-   "dy": 0.642
+   "shift": -1.7,
+   "dx": 0.679,
+   "dy": 1.559,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10570 rue Meilleur": {
    "south_off": -0.0,
@@ -288,9 +289,10 @@
    "ny": -0.9169,
    "south_edge": -2.0,
    "south_edge_conf": 2.7,
-   "shift": -0.7,
-   "dx": 0.279,
-   "dy": 0.642
+   "shift": -1.7,
+   "dx": 0.678,
+   "dy": 1.559,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10550 rue Meilleur": {
    "south_off": -1.3,
@@ -301,9 +303,10 @@
    "ny": -0.9188,
    "south_edge": -1.3,
    "south_edge_conf": 3.2,
-   "shift": -1.3,
-   "dx": 0.513,
-   "dy": 1.194
+   "shift": -1.7,
+   "dx": 0.671,
+   "dy": 1.562,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10540 rue Meilleur": {
    "south_off": 2.1,
@@ -314,9 +317,10 @@
    "ny": -0.9185,
    "south_edge": -1.8,
    "south_edge_conf": 4.5,
-   "shift": -1.8,
-   "dx": 0.712,
-   "dy": 1.653
+   "shift": -1.7,
+   "dx": 0.672,
+   "dy": 1.561,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10520 rue Meilleur": {
    "south_off": 1.4,
@@ -327,9 +331,10 @@
    "ny": -0.9177,
    "south_edge": -1.8,
    "south_edge_conf": 3.4,
-   "shift": -1.8,
-   "dx": 0.715,
-   "dy": 1.652
+   "shift": -1.7,
+   "dx": 0.675,
+   "dy": 1.56,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10510 rue Meilleur": {
    "south_off": -1.8,
@@ -340,9 +345,10 @@
    "ny": -0.9182,
    "south_edge": -1.8,
    "south_edge_conf": 11.6,
-   "shift": -1.8,
-   "dx": 0.713,
-   "dy": 1.653
+   "shift": -1.7,
+   "dx": 0.673,
+   "dy": 1.561,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10640 rue Meilleur": {
    "south_off": -0.3,
@@ -353,9 +359,10 @@
    "ny": -0.922,
    "south_edge": -0.3,
    "south_edge_conf": 3.6,
-   "shift": -0.3,
-   "dx": 0.116,
-   "dy": 0.277
+   "shift": -1.7,
+   "dx": 0.658,
+   "dy": 1.567,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10630 rue Meilleur": {
    "south_off": -1.6,
@@ -366,9 +373,10 @@
    "ny": -0.922,
    "south_edge": -1.6,
    "south_edge_conf": 7.0,
-   "shift": -1.6,
-   "dx": 0.62,
-   "dy": 1.475
+   "shift": -1.7,
+   "dx": 0.658,
+   "dy": 1.567,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10610 rue Meilleur": {
    "south_off": -1.7,
@@ -392,9 +400,10 @@
    "ny": -0.9204,
    "south_edge": -2.4,
    "south_edge_conf": 6.6,
-   "shift": -2.4,
-   "dx": 0.938,
-   "dy": 2.209
+   "shift": -1.7,
+   "dx": 0.665,
+   "dy": 1.565,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10600 rue Meilleur": {
    "south_off": -0.5,
@@ -405,9 +414,10 @@
    "ny": -0.9197,
    "south_edge": -0.5,
    "south_edge_conf": 5.9,
-   "shift": -0.5,
-   "dx": 0.196,
-   "dy": 0.46
+   "shift": -1.7,
+   "dx": 0.667,
+   "dy": 1.563,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10590 rue Meilleur": {
    "south_off": -1.8,
@@ -418,9 +428,10 @@
    "ny": -0.92,
    "south_edge": -1.8,
    "south_edge_conf": 34.2,
-   "shift": -1.8,
-   "dx": 0.705,
-   "dy": 1.656
+   "shift": -1.7,
+   "dx": 0.666,
+   "dy": 1.564,
+   "same_model_as": "10610 rue Meilleur"
   },
   "10680 rue Meilleur": {
    "south_off": 0.6,

@@ -200,6 +200,16 @@ for a, h in houses.items():
     t = h['south_edge'] if h['south_edge_conf'] >= 3 else fits[gname + ' median']
     h['shift'] = round(t, 2); h['dx'] = round(h['nx'] * t, 3); h['dy'] = round(h['ny'] * t, 3)
     print(f"  {a:24s} rear edge {h['south_edge']:+.2f} (conf {h['south_edge_conf']:4.1f}) -> shift {t:+.2f} m")
+
+# 10510 to 10640 rue Meilleur are the same house model (owner's information): align them all like
+# 10610, whose rear edge is clearly visible on the imagery, instead of their individual estimates.
+SAME_MODEL, REF = (10510, 10640), '10610 rue Meilleur'
+if REF in houses:
+    t = houses[REF]['shift']
+    for a, h in houses.items():
+        if SAME_MODEL[0] <= civ(a) <= SAME_MODEL[1] and a != REF:
+            h['shift'] = t; h['dx'] = round(h['nx'] * t, 3); h['dy'] = round(h['ny'] * t, 3); h['same_model_as'] = REF
+            print(f"  {a:24s} same model as {REF} -> shift {t:+.2f} m")
 so = sorted(h['south_off'] for h in houses.values())
 no = sorted(h['north_off'] for h in houses.values())
 med = lambda v: v[len(v) // 2] if v else 0
