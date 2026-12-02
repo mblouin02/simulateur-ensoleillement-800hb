@@ -234,6 +234,34 @@ if os.path.exists(_alp):
             b['p'] = [[r1(x + h['dx']), r1(y + h['dy'])] for x, y in b['p']]
             b['sh'] = [h['dx'], h['dy']]; n_al += 1
     print('rue Meilleur south side: footprints aligned to imagery', n_al)
+    # Same house model from 10510 to 10640 (south side): rotate each to 10610's orientation and put
+    # its rear and street façades exactly on 10610's façade lines (lateral position unchanged).
+    _ref = next((b for b in buildings if (b.get('a') or [''])[0] == '10610 rue Meilleur'), None)
+    _same = {k for k, h in _al.items() if h.get('same_model_as') == '10610 rue Meilleur'}
+    if _ref:
+        P = _ref['p']
+        i = max(range(len(P)), key=lambda i: math.dist(P[i], P[(i + 1) % len(P)]))
+        q, r = P[i], P[(i + 1) % len(P)]; L = math.dist(q, r)
+        dv = ((r[0] - q[0]) / L, (r[1] - q[1]) / L); nv = (dv[1], -dv[0])
+        if nv[1] > 0: nv = (-nv[0], -nv[1])                       # n points to the rear (south)
+        ref_ang = math.atan2(dv[1], dv[0])
+        ref_n = [x * nv[0] + y * nv[1] for x, y in P]; rn0, rn1 = min(ref_n), max(ref_n)
+        n_snap = 0
+        for b in buildings:
+            if (b.get('a') or [''])[0] not in _same: continue
+            p = b['p']; j = max(range(len(p)), key=lambda j: math.dist(p[j], p[(j + 1) % len(p)]))
+            q2, r2 = p[j], p[(j + 1) % len(p)]
+            ang = math.atan2(r2[1] - q2[1], r2[0] - q2[0])
+            da = (ref_ang - ang + math.pi / 2) % math.pi - math.pi / 2   # edge direction is mod 180 deg
+            cx, cy = sum(v[0] for v in p) / len(p), sum(v[1] for v in p) / len(p)
+            ca, sa = math.cos(da), math.sin(da)
+            p = [(cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca) for x, y in p]
+            ds = [x * dv[0] + y * dv[1] for x, y in p]; ns = [x * nv[0] + y * nv[1] for x, y in p]
+            n0, n1 = min(ns), max(ns)
+            ns = [rn0 + (v - n0) * (rn1 - rn0) / (n1 - n0) for v in ns]
+            b['p'] = [[r1(dd * dv[0] + nn * nv[0]), r1(dd * dv[1] + nn * nv[1])] for dd, nn in zip(ds, ns)]
+            b['sm'] = '10610'; n_snap += 1
+        print('same model as 10610: snapped to its façade lines', n_snap)
 
 # trees
 rnd = random.Random(42)
