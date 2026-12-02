@@ -70,6 +70,12 @@ async function boot() {
   world.apply();
   if (world.state.base === 'sat') setBase('sat');
   bar(100);
+  // preview deployments (repo name ending in -dev) get a visible badge
+  if (/-dev\//.test(location.pathname)) {
+    const bd = document.createElement('div'); bd.textContent = getLang() === 'fr' ? 'APERÇU — version de test' : 'PREVIEW — test version';
+    bd.style.cssText = 'position:fixed;left:50%;top:calc(4px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;background:#e5484d;color:#fff;font:700 11px Inter,system-ui,sans-serif;letter-spacing:.06em;padding:3px 10px;border-radius:10px;pointer-events:none';
+    document.body.appendChild(bd);
+  }
   // scripted demos / recordings only (page opened with ?demo): expose a handle to drive the app
   if (new URLSearchParams(location.search).has('demo')) {
     window.__sim = { S, A, site, world, controls, look, camera, engine, W, deg, speedLabel, setDate, setMinutes, setPlaying, setFlat, setBase,
