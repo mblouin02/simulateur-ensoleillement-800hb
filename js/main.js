@@ -634,7 +634,7 @@ function onHover(x, y) {
   let html;
   if (hit.kind === 'existing') {
     const b = site.buildings[hit.index];
-    html = `<b>${esc(b.a ? b.a.join(', ') : (getLang() === 'fr' ? 'Bâtiment' : 'Building'))}</b><br><span class="muted">${b.s ? `${b.s} ${b.s > 1 ? t('storeysLong') : t('storeysLong').replace(/s$/, '')} · ` : ''}≈ ${String(b.h).replace('.', getLang() === 'fr' ? ',' : '.')} m${b.y ? ` · ${t('builtIn')} ${b.y}` : ''}</span>`;
+    html = `<b>${esc(b.a ? b.a.join(', ') : (getLang() === 'fr' ? 'Bâtiment' : 'Building'))}</b><br><span class="muted">${b.s ? `${b.s} ${b.s > 1 ? t('storeysLong') : t('storeysLong').replace(/s$/, '')} · ` : ''}≈ ${String(b.h).replace('.', getLang() === 'fr' ? ',' : '.')} m${b.y ? ` · ${t('builtIn')} ${b.y}` : ''}${b.e ? `<br>${t('estFootprint')}` : ''}</span>`;
   } else {
     const b = site.project[hit.index], p = b.parts[hit.part];
     html = `<b>${getLang() === 'fr' ? 'Bâtiment' : 'Building'} ${b.id}</b>${b.social ? ` · ${t('social')}` : ''}<br><span class="muted">${p.kind === 'commercial' ? t('commercial') + ' · ' : ''}${p.h} m · ${Math.round(p.h / 3)} ${t('storeysLong')}</span>`;

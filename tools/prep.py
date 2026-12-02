@@ -276,6 +276,50 @@ for e in osm['elements']:
         if kind and len(pts) > 2:
             areas.append(dict(t=kind, p=pts))
 
+# ---------------------------------------------------------------- houses missing from OSM
+# Residential lots of the assessment roll (with storeys) that have no OSM footprint inside the
+# OSM extract. Footprint estimated: a strip parallel to the street, set back 1.2 m from the side
+# lines, starting 4 m behind the front lot line and deep enough to cover ~45 % of the lot.
+from shapely.geometry import Polygon as _Poly, LineString as _Line
+from shapely.ops import unary_union as _union
+from shapely.strtree import STRtree
+_streets = _union([_Line(r['p']) for r in roads if r.get('n') and len(r['p']) > 1])
+_bp = [_Poly(b['p']).buffer(0) for b in buildings]
+_tree = STRtree(_bp)
+_bx = [p[0] for b in buildings for p in b['p']]; _by = [p[1] for b in buildings for p in b['p']]
+_ext = (min(_bx) + 25, max(_bx) - 25, min(_by) + 25, max(_by) - 25)
+n_est = 0
+for l in lots:
+    if l is site_lot or not l['storeys'] or not str(l['use'] or '').startswith('Logement'):
+        continue
+    P = _Poly(l['poly']).buffer(0); c = P.centroid
+    if not (_ext[0] < c.x < _ext[1] and _ext[2] < c.y < _ext[3]):
+        continue
+    if [i for i in _tree.query(P) if _bp[i].intersection(P).area > 15]:
+        continue
+    core = P.buffer(-1.2, join_style=2)
+    if core.is_empty:
+        continue
+    d0 = P.distance(_streets) + 4.0
+    lo, hi, fp = 4.0, 60.0, None
+    for _ in range(25):  # depth giving ~45 % lot coverage
+        mid = (lo + hi) / 2
+        g = core.intersection(_streets.buffer(d0 + mid, cap_style=2, join_style=2)).difference(_streets.buffer(d0))
+        if g.area < 0.45 * P.area: lo = mid
+        else: hi = mid; fp = g
+    if fp is None or fp.is_empty:
+        continue
+    if fp.geom_type != 'Polygon':
+        fp = max(fp.geoms, key=lambda q: q.area)
+    fp = fp.simplify(0.3)
+    poly = ccw([(x, y) for x, y in list(fp.exterior.coords)[:-1]])
+    if len(poly) < 3 or area(poly) < 30:
+        continue
+    b = dict(p=[[r1(x), r1(y)] for x, y in poly], h=storeys_to_h(l['storeys'], area(poly), None), s=int(l['storeys']), a=[l['addr']], e=1)
+    if l['year'] and l['year'] < 3000: b['y'] = int(l['year'])
+    buildings.append(b); n_est += 1
+trees = [t for t in trees if not any(dist_poly((t[0], t[1]), b['p']) < 0.8 for b in buildings[-n_est:])] if n_est else trees
+
 # cadastral outlines for drawing (thin lines) + addresses
 lot_lines = [[[r1(x), r1(y)] for x, y in l['poly']] for l in lots if l is not site_lot]
 
@@ -423,6 +467,7 @@ with open(os.path.join(ROOT, 'data', 'site.json'), 'w', encoding='utf-8') as f:
 print('buildings', len(buildings), 'with storeys', sum('s' in b for b in buildings),
       'with address', sum('a' in b for b in buildings))
 print('trees', len(trees), 'roads', len(roads), 'areas', len(areas), 'lots', len(lot_lines))
+print('estimated footprints (missing from OSM)', n_est)
 print('intro street point', intro)
 print('fences', len(fences), 'lines,', round(sum(LineString(f).length for f in fences)), 'm, lots', len(fence_lots))
 print('plan px/m', 1 / math.hypot(ga, gc), 'rot', math.degrees(math.atan2(gc, ga)))

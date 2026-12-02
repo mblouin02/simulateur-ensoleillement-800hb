@@ -500,11 +500,13 @@ export class World {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, roughness: 0.8, metalness: 0 });
+    // Far away the pickets average to ~50 % alpha in the mipmaps; a hard 0.5 cut made them vanish.
+    // Alpha-to-coverage (MSAA) draws them as a half-see-through fence instead; close up they stay crisp.
+    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.2, alphaToCoverage: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, roughness: 0.8, metalness: 0 });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.realMat = mat;
-    mesh.userData.ghostMat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, colorWrite: false, depthWrite: false });
+    mesh.userData.ghostMat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.2, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, colorWrite: false, depthWrite: false });
     this.fenceMesh = mesh; this.fence.add(mesh); this.scene.add(this.fence);
   }
 
