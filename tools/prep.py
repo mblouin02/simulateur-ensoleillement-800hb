@@ -363,6 +363,41 @@ rgba.save(os.path.join(ROOT, 'assets', 'plan_lot.webp'), quality=88, method=6)
 u0, v0, u1, v1 = bb
 corners = [plan2xy(u0, v0), plan2xy(u1, v0), plan2xy(u1, v1), plan2xy(u0, v1)]
 
+# ---------------------------------------------------------------- backyard fences (5 ft)
+# Only residential lots that share a property line with the project lot. The fence follows the
+# lot boundary inside the backyard: the rear line (shared with the project) plus the side lines
+# up to the back of the house. Parts in front of the house's street façade are dropped, and the
+# side fence shared by two neighbours is drawn once.
+from shapely.ops import linemerge
+from shapely.geometry import MultiLineString
+FENCE_H = 1.52  # 5 ft
+streets = unary_union([LineString(r['p']) for r in roads if r.get('n') and len(r['p']) > 1])
+fence_parts, fence_lots = [], []
+for l in lots:
+    if l is site_lot or not str(l['use'] or '').startswith('Logement'):
+        continue
+    P = Polygon(l['poly']).buffer(0)
+    if P.distance(lot_poly) > 1.0 or P.boundary.intersection(lot_poly.buffer(1.0)).length < 4:
+        continue
+    hs = [Polygon(b['p']).buffer(0) for b in buildings if b.get('a')]
+    hs = [h for h in hs if h.intersection(P).area > 0.5 * h.area]
+    if not hs:
+        continue
+    house = unary_union(hs)
+    d_rear, d_front = house.distance(lot_poly), house.distance(streets)
+    keep = lot_poly.buffer(max(d_rear - 0.3, 1.0)).difference(streets.buffer(d_front + 0.5))
+    fl = P.boundary.intersection(keep).difference(house.buffer(0.4))
+    if fl.length > 1:
+        fence_parts.append(fl); fence_lots.append(l['addr'])
+fence_geom = linemerge(unary_union(fence_parts))
+fence_geom = [fence_geom] if fence_geom.geom_type == 'LineString' else list(getattr(fence_geom, 'geoms', []))
+fences = []
+for g in fence_geom:
+    if g.geom_type != 'LineString' or g.length < 1.0:
+        continue
+    g = g.simplify(0.15)
+    fences.append([[r1(x), r1(y)] for x, y in g.coords])
+
 site = dict(
     origin=dict(lat=LAT0, lon=LON0),
     lot=[[r1(x), r1(y)] for x, y in LOT],
@@ -375,6 +410,7 @@ site = dict(
     lots=lot_lines,
     plan=dict(img='assets/plan_lot.webp', corners=[[r1(x), r1(y)] for x, y in corners]),
     intro=intro,
+    fences=dict(h=FENCE_H, lines=fences),
     treeZone=dict(polys=[[[r1(x), r1(y)] for x, y in list(zp.exterior.coords)[:-1]] for zp in zone_polys], labels=zone_labels),
     sources=dict(
         plan="Plan d'implantation phase 2, Atelier Chaloub — présentation consultation publique 2025-06-26, diapo 21",
@@ -388,6 +424,7 @@ print('buildings', len(buildings), 'with storeys', sum('s' in b for b in buildin
       'with address', sum('a' in b for b in buildings))
 print('trees', len(trees), 'roads', len(roads), 'areas', len(areas), 'lots', len(lot_lines))
 print('intro street point', intro)
+print('fences', len(fences), 'lines,', round(sum(LineString(f).length for f in fences)), 'm, lots', len(fence_lots))
 print('plan px/m', 1 / math.hypot(ga, gc), 'rot', math.degrees(math.atan2(gc, ga)))
 print('size KB', os.path.getsize(os.path.join(ROOT, 'data', 'site.json')) // 1024,
       'plan KB', os.path.getsize(os.path.join(ROOT, 'assets', 'plan_lot.webp')) // 1024)

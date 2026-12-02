@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { sunPosition, moonPosition, moonIllumination, siderealAngle, dirENU, localToUTC } from './astro.js';
-import { leafOn } from './shade.js';
+import { leafOn, fenceQuads } from './shade.js';
 
 const deg = Math.PI / 180;
 export const W = (x, y, z = 0) => new THREE.Vector3(x, z, -y);       // local ENU -> three
@@ -159,8 +159,8 @@ export class World {
     this.r = renderer; this.scene = scene; this.site = site; this.mobile = !!opts.mobile;
     this.lat = site.origin.lat; this.lon = site.origin.lon;
     this.pickables = [];
-    this.state = { project: true, flat: false, base: 'sat', trees: true, labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
-    this._lights(); this._sky(); this._ground(); this._existing(); this._project(); this._trees();
+    this.state = { project: true, flat: false, base: 'sat', trees: true, fences: true, labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
+    this._lights(); this._sky(); this._ground(); this._existing(); this._fences(); this._project(); this._trees();
     this._planOverlay(); this._treeZone(); this._markers();
     this.lotCentroid = this.site.lot.reduce((a, p) => [a[0] + p[0] / this.site.lot.length, a[1] + p[1] / this.site.lot.length], [0, 0]);
   }
@@ -468,6 +468,34 @@ export class World {
     this._houseLabels();
   }
 
+  /** 5 ft wooden board fences around the backyards that touch the project lot. */
+  _fences() {
+    const F = this.site.fences;
+    this.fence = new THREE.Group();
+    if (!F || !F.lines.length) return;
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+    const g = cv.getContext('2d'), r = rng(7), boards = 16, bw = cv.width / boards;
+    for (let i = 0; i < boards; i++) {
+      const k = 0.86 + r() * 0.22, c = (v) => Math.round(v * k);
+      g.fillStyle = `rgb(${c(150)},${c(116)},${c(84)})`; g.fillRect(i * bw, 0, bw, cv.height);
+      for (let j = 0; j < 7; j++) {   // grain
+        g.strokeStyle = `rgba(70,45,25,${0.08 + r() * 0.1})`; g.lineWidth = 1;
+        const x = i * bw + 3 + r() * (bw - 6); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 3, cv.height); g.stroke();
+      }
+      g.fillStyle = 'rgba(40,25,12,.55)'; g.fillRect(i * bw, 0, 2, cv.height);              // gap between boards
+    }
+    g.fillStyle = 'rgba(60,38,20,.35)'; g.fillRect(0, 10, cv.width, 5); g.fillRect(0, cv.height - 16, cv.width, 5);  // rails
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const gb = new GeoBuilder();
+    for (const q of fenceQuads(F.lines)) { gb.walls(q, 0, F.h, { tileW: 2.4, tileH: F.h }); gb.roof(q, F.h, {}); }
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 });
+    const mesh = new THREE.Mesh(gb.geometry(), mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData.realMat = mat;
+    this.fenceMesh = mesh; this.fence.add(mesh); this.scene.add(this.fence);
+  }
+
   _houseLabels() {
     const items = [];
     this.site.buildings.forEach((b, i) => {
@@ -748,6 +776,9 @@ export class World {
     this.existing.material = show3d ? this.existing.userData.realMat : this.ghostMat;
     this.existing.castShadow = show3d || s.flatShadows;
     this.houseLabels.visible = s.labels && show3d;
+    // fences
+    this.fence.visible = s.fences;
+    if (this.fenceMesh) { this.fenceMesh.material = show3d ? this.fenceMesh.userData.realMat : this.ghostMat; this.fenceMesh.castShadow = show3d || s.flatShadows; }
     // project
     this.projectGroup.visible = s.project;
     for (const m of this.projectMeshes) { m.material = show3d ? m.userData.realMat : this.ghostMat; m.castShadow = show3d || s.flatShadows; }

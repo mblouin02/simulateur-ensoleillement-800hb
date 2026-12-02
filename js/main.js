@@ -291,7 +291,7 @@ function updatePinState() {
   const dir = A.dirENU(info.az, Math.max(info.alt, 0.002));
   let lit = false;
   if (!night) {
-    const r = engine.test(S.sel.P, dir, S.sel.n, { trees: $('tgTreesCalc').checked && world.season !== 'bare' });
+    const r = engine.test(S.sel.P, dir, S.sel.n, { trees: $('tgTreesCalc').checked && world.season !== 'bare', fences: world.state.fences });
     lit = world.state.project ? r === 0 : r !== 1;
   }
   world.setPinState(lit, night);
@@ -313,13 +313,13 @@ function scheduleAnalysis() {
 }
 function runAnalysis() {
   if (!S.sel) { renderPanel(); return; }
-  const opts = { trees: $('tgTreesCalc').checked };
+  const opts = { trees: $('tgTreesCalc').checked, fences: world.state.fences };
   const { P, n } = S.sel;
   const day = engine.day(P, n, S.y, S.m, S.d, opts, 1);
   const table = engine.table(P, n, S.y, S.m, S.d, opts);
   S.analysis = { day, table };
   renderPanel();
-  const key = `${P.join()}|${S.y}|${opts.trees}`;
+  const key = `${P.join()}|${S.y}|${opts.trees}|${opts.fences}`;
   if (S.year && S.year.key === key) { drawAnnual(); return; }
   S.year = null;
   const token = (S.yearToken = (S.yearToken || 0) + 1);
@@ -748,6 +748,7 @@ function wireUI() {
   tog('tgProject', (v) => { world.state.project = v; updatePinState(); });
   tog('tgTreeZone', (v) => { world.state.treeZone = v; });
   tog('tgTrees', (v) => { world.state.trees = v; });
+  tog('tgFences', (v) => { world.state.fences = v; S.year = null; runAnalysis(); updatePinState(); });
   tog('tgTreesCalc', () => { S.year = null; runAnalysis(); updatePinState(); });
   tog('tgLabels', (v) => { world.state.labels = v; });
   tog('tgSunPath', () => rebuildSunPath());

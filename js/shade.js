@@ -9,6 +9,8 @@ export class ShadeEngine {
     this.existing = site.buildings.map((b, i) => makePrism(b.p, b.h, 'e' + i));
     this.project = [];
     for (const b of site.project) for (const p of b.parts) this.project.push(makePrism(p.p, p.h, b.id));
+    const F = site.fences;
+    this.fences = F ? fenceQuads(F.lines).map((q, i) => makePrism(q, F.h, 'f' + i)) : [];
     this.trees = site.trees.map(([x, y, h, r]) => ({ x, y, z: h - r * 0.9, r: r * 0.92 }));
   }
 
@@ -17,6 +19,7 @@ export class ShadeEngine {
     if (d[2] <= 0) return 1;
     if (n && n[0] * d[0] + n[1] * d[1] + n[2] * d[2] <= 0.0) return 1; // surface faces away from the sun
     if (hitAny(this.existing, P, d)) return 1;
+    if (opts.fences !== false && hitAny(this.fences, P, d)) return 1;
     if (opts.trees && hitTrees(this.trees, P, d)) return 1;
     if (hitAny(this.project, P, d)) return 2;
     return 0;
@@ -28,7 +31,7 @@ export class ShadeEngine {
     const res = { y, m, d, rise: st.rise, set: st.set, step, samples: [] };
     if (st.rise === null || st.set === null) return res;
     const t0 = Math.ceil(st.rise), t1 = Math.floor(st.set);
-    const tOpts = { trees: opts.trees && leafOn(m, d) };
+    const tOpts = { ...opts, trees: opts.trees && leafOn(m, d) };
     let withMin = 0, woMin = 0;
     const samples = new Uint8Array(Math.max(0, Math.floor((t1 - t0) / step) + 1));
     for (let i = 0; i < samples.length; i++) {
@@ -102,6 +105,18 @@ function intervals(samples, t0, step, pred) {
     if (!on && s !== null) { out.push([s, t0 + i * step]); s = null; }
   }
   if (s !== null) out.push([s, t0 + samples.length * step]);
+  return out;
+}
+
+/** Fence polylines -> thin rectangular footprints (one per segment), counter-clockwise. */
+export function fenceQuads(lines, t = 0.045) {
+  const out = [];
+  for (const l of lines) for (let i = 1; i < l.length; i++) {
+    const a = l[i - 1], b = l[i], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (L < 0.05) continue;
+    const nx = -dy / L * t, ny = dx / L * t;
+    out.push([[a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]]);
+  }
   return out;
 }
 
