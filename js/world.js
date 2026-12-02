@@ -396,7 +396,10 @@ export class World {
       const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set((ax + bx) / 2, 0, -(ay + by) / 2);
       m.receiveShadow = true; m.renderOrder = -5 - offset; this.satGroup.add(m);
     };
-    await Promise.all([layer(16, -1800, -1800, 1800, 1800, -1), layer(18, -480, -560, 560, 480, -2), layer(19, -200, -260, 240, 190, -3)]);
+    // z19 (~21 cm/px, the finest Esri has here) around the project, plus a second z19 patch so the
+    // whole of rue Meilleur and place Fleury (both sides) are sharp, not only the part near the lot.
+    await Promise.all([layer(16, -1800, -1800, 1800, 1800, -1), layer(18, -480, -560, 560, 480, -2),
+      layer(19, -200, -260, 240, 190, -3), layer(19, 235, -185, 580, 185, -3)]);
     this.satReady = true;
     return this.satGroup;
   }
