@@ -12,6 +12,13 @@ export class ShadeEngine {
     const F = site.fences;
     this.fences = F ? { h: F.h, segs: fenceSegs(F.lines) } : null;
     this.trees = site.trees.map(([x, y, h, r]) => ({ x, y, z: h - r * 0.9, r: r * 0.92 }));
+    // hand-placed detailed trees: spruces = 3 stacked spheres along the cone (evergreen), leafy = 3 spheres
+    this.dtEver = []; this.dtLeafy = [];
+    for (const t of site.detailTrees || []) {
+      const [x, y] = t.p, H = t.h - t.base;
+      if (t.kind === 'spruce') for (const [k, s] of [[0.22, 0.85], [0.5, 0.6], [0.75, 0.35]]) this.dtEver.push({ x, y, z: t.base + H * k, r: t.r * s });
+      else { const [cx, cy] = t.c || t.p; for (const [dz, s] of [[0.35, 0.8], [0.6, 0.85], [0.82, 0.6]]) this.dtLeafy.push({ x: cx, y: cy, z: t.base + H * dz, r: t.r * s }); }
+    }
   }
 
   /** Is point P (x,y,z) shaded for unit direction d (E,N,U)? returns 0 lit, 1 by existing/self, 2 by project only */
@@ -20,7 +27,11 @@ export class ShadeEngine {
     if (n && n[0] * d[0] + n[1] * d[1] + n[2] * d[2] <= 0.0) return 1; // surface faces away from the sun
     if (hitAny(this.existing, P, d)) return 1;
     if (opts.fences !== false && hitFences(this.fences, P, d)) return 1;
-    if (opts.trees && hitTrees(this.trees, P, d)) return 1;
+    if (opts.trees && opts.leaf !== false && hitTrees(this.trees, P, d)) return 1;
+    if (opts.trees && opts.detailTrees !== false) {
+      if (hitTrees(this.dtEver, P, d)) return 1;
+      if (opts.leaf !== false && hitTrees(this.dtLeafy, P, d)) return 1;
+    }
     if (hitAny(this.project, P, d)) return 2;
     return 0;
   }
@@ -31,7 +42,7 @@ export class ShadeEngine {
     const res = { y, m, d, rise: st.rise, set: st.set, step, samples: [] };
     if (st.rise === null || st.set === null) return res;
     const t0 = Math.ceil(st.rise), t1 = Math.floor(st.set);
-    const tOpts = { ...opts, trees: opts.trees && leafOn(m, d) };
+    const tOpts = { ...opts, leaf: leafOn(m, d) };
     let withMin = 0, woMin = 0;
     const samples = new Uint8Array(Math.max(0, Math.floor((t1 - t0) / step) + 1));
     for (let i = 0; i < samples.length; i++) {

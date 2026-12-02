@@ -484,6 +484,10 @@ for g in fence_geom:
     g = g.simplify(0.15)
     fences.append([[r1(x), r1(y)] for x, y in g.coords])
 
+# ---------------------------------------------------------------- detailed trees (hand-placed from photos)
+_dtp = os.path.join(SRC, 'detailed_trees.json')
+detail_trees = json.load(open(_dtp, encoding='utf-8')) if os.path.exists(_dtp) else []
+
 site = dict(
     origin=dict(lat=LAT0, lon=LON0),
     lot=[[r1(x), r1(y)] for x, y in LOT],
@@ -497,6 +501,7 @@ site = dict(
     plan=dict(img='assets/plan_lot.webp', corners=[[r1(x), r1(y)] for x, y in corners]),
     intro=intro,
     fences=dict(h=FENCE_H, lines=fences),
+    detailTrees=detail_trees,
     treeZone=dict(polys=[[[r1(x), r1(y)] for x, y in list(zp.exterior.coords)[:-1]] for zp in zone_polys], labels=zone_labels),
     sources=dict(
         plan="Plan d'implantation phase 2, Atelier Chaloub — présentation consultation publique 2025-06-26, diapo 21",

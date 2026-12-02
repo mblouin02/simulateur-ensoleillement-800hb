@@ -159,8 +159,8 @@ export class World {
     this.r = renderer; this.scene = scene; this.site = site; this.mobile = !!opts.mobile;
     this.lat = site.origin.lat; this.lon = site.origin.lon;
     this.pickables = [];
-    this.state = { project: true, flat: false, base: 'sat', trees: true, fences: true, labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
-    this._lights(); this._sky(); this._ground(); this._existing(); this._fences(); this._project(); this._trees();
+    this.state = { project: true, flat: false, base: 'sat', trees: true, detailTrees: true, fences: true, labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
+    this._lights(); this._sky(); this._ground(); this._existing(); this._fences(); this._project(); this._trees(); this._detailTrees();
     this._planOverlay(); this._treeZone(); this._markers();
     this.lotCentroid = this.site.lot.reduce((a, p) => [a[0] + p[0] / this.site.lot.length, a[1] + p[1] / this.site.lot.length], [0, 0]);
   }
@@ -646,6 +646,70 @@ export class World {
     this.season = null;
   }
 
+  /** Hand-placed trees (from photos): tiered spruces and leafy trees with visible trunks and branches. */
+  _detailTrees() {
+    const G = new THREE.Group(); this.detailGroup = G; this.scene.add(G);
+    const T = this.site.detailTrees || []; if (!T.length) return;
+    const r = rng(311), up = new THREE.Vector3(0, 1, 0);
+    const bark = new THREE.MeshStandardMaterial({ color: 0x5b463a, roughness: 1 });
+    const needle = new THREE.MeshStandardMaterial({ color: 0x2c4a30, roughness: 0.95, flatShading: true });
+    this.dtLeafMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+    const cyl = (a, b, r0, r1) => {   // tapered branch from a to b (THREE vectors)
+      const dir = b.clone().sub(a), L = dir.length();
+      const g = new THREE.CylinderGeometry(r1, r0, L, 6); g.translate(0, L / 2, 0);
+      const m = new THREE.Mesh(g, bark); m.position.copy(a); m.quaternion.setFromUnitVectors(up, dir.normalize());
+      m.castShadow = m.receiveShadow = true; G.add(m);
+    };
+    const lumps = [];
+    for (const t of T) {
+      const [x, y] = t.p, base = W(x, y, 0);
+      if (t.kind === 'spruce') {
+        cyl(base, W(x, y, t.h * 0.96), 0.22, 0.05);
+        const tiers = 7, H = t.h - t.base;
+        for (let i = 0; i < tiers; i++) {
+          const k = i / tiers, rad = t.r * (1 - k * 0.9) * (0.9 + r() * 0.2), z0 = t.base + H * k * 0.93, hh = H * 0.24;
+          const g = new THREE.ConeGeometry(rad, hh, 9); g.translate(0, hh / 2, 0);
+          const m = new THREE.Mesh(g, needle); m.position.copy(W(x, y, z0)); m.rotation.y = r() * 6.28;
+          m.castShadow = m.receiveShadow = true; G.add(m);
+        }
+      } else {
+        // a few stems from the ground to the crown base, then main branches into the crown
+        const stems = t.stems || 2, cb = t.base, [cx, cy] = t.c || t.p;   // crown centre (may lean away from the trunk)
+        for (let s = 0; s < stems; s++) {
+          const a = (s / stems) * 6.28 + r(), lean = t.r * 0.35;
+          const top = W(x + (cx - x) * 0.55 + Math.cos(a) * lean, y + (cy - y) * 0.55 + Math.sin(a) * lean, cb + 1.5);
+          cyl(W(x, y, 0), top, 0.32, 0.22);
+          for (let k = 0; k < 4; k++) {   // main limbs, then two levels of smaller branches (visible when bare)
+            const b = a + (r() - 0.5) * 2.2, rr = t.r * (0.45 + r() * 0.35);
+            const end = W(cx + Math.cos(b) * rr, cy + Math.sin(b) * rr, cb + (t.h - cb) * (0.5 + r() * 0.4));
+            cyl(top, end, 0.2, 0.09);
+            for (let j = 0; j < 3; j++) {
+              const c2 = b + (r() - 0.5) * 2.4, r2 = t.r * (0.25 + r() * 0.3);
+              const e2 = end.clone().add(W(Math.cos(c2) * r2, Math.sin(c2) * r2, (r() * 0.5 + 0.1) * (t.h - cb) * 0.4));
+              cyl(end, e2, 0.08, 0.03);
+              for (let i2 = 0; i2 < 2; i2++) {
+                const c3 = c2 + (r() - 0.5) * 2, r3 = t.r * (0.12 + r() * 0.15);
+                cyl(e2, e2.clone().add(W(Math.cos(c3) * r3, Math.sin(c3) * r3, r() * 1.5 + 0.3)), 0.035, 0.015);
+              }
+            }
+          }
+        }
+        const H = t.h - cb;
+        for (let k = 0; k < 9; k++) {
+          const a = r() * 6.28, rr = t.r * (k ? 0.35 + r() * 0.3 : 0), zz = cb + H * (0.45 + (r() - 0.5) * 0.35) + (k ? 0 : H * 0.05);
+          lumps.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, zz, t.r * (k ? 0.45 + r() * 0.15 : 0.7), H * 0.5, r()]);
+        }
+      }
+    }
+    const lg = new THREE.IcosahedronGeometry(1, 1);
+    this.dtCrowns = new THREE.InstancedMesh(lg, this.dtLeafMat, Math.max(1, lumps.length)); this.dtCrowns.count = lumps.length;
+    const m = new THREE.Matrix4();
+    lumps.forEach(([x, y, z, s, hv], i) => { m.compose(W(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6.28, 0)), new THREE.Vector3(s, Math.min(s * 1.1, hv * 0.6), s)); this.dtCrowns.setMatrixAt(i, m); });
+    this.dtHue = lumps.map((l) => l[5]);
+    this.dtCrowns.castShadow = this.dtCrowns.receiveShadow = true;
+    G.add(this.dtCrowns);
+  }
+
   setSeason(m, d) {
     const doy = (m - 1) * 30.5 + d;
     let key;
@@ -661,6 +725,11 @@ export class World {
     }[key];
     for (let i = 0; i < n; i++) { c.set(pal[Math.floor(this.treeHue[i] * pal.length)]); this.crowns.setColorAt(i, c); }
     this.crowns.instanceColor.needsUpdate = true;
+    if (this.dtCrowns) {
+      for (let i = 0; i < this.dtHue.length; i++) { c.set(pal[Math.floor(this.dtHue[i] * pal.length)]); this.dtCrowns.setColorAt(i, c); }
+      if (this.dtCrowns.instanceColor) this.dtCrowns.instanceColor.needsUpdate = true;
+      this.dtCrowns.visible = key !== 'bare';          // bare season: trunks and branches only
+    }
     this.crownMat.wireframe = key === 'bare';
     this.crownMat.transparent = key === 'bare'; this.crownMat.opacity = key === 'bare' ? 0.35 : 1;
     this.crownMat.needsUpdate = true;
@@ -808,6 +877,7 @@ export class World {
     if (this.projectLabels) this.projectLabels.visible = s.labels && show3d;
     // trees
     this.treeGroup.visible = s.trees && show3d;
+    this.detailGroup.visible = s.detailTrees && show3d;
     // ground layers
     const sat = s.base === 'sat' && !!this.satReady;
     this.groundMap.visible = !sat;
