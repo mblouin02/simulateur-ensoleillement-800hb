@@ -396,10 +396,15 @@ export class World {
       const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set((ax + bx) / 2, 0, -(ay + by) / 2);
       m.receiveShadow = true; m.renderOrder = -5 - offset; this.satGroup.add(m);
     };
-    // z19 (~21 cm/px, the finest Esri has here) around the project, plus a second z19 patch so the
-    // whole of rue Meilleur and place Fleury (both sides) are sharp, not only the part near the lot.
-    await Promise.all([layer(16, -1800, -1800, 1800, 1800, -1), layer(18, -480, -560, 560, 480, -2),
-      layer(19, -200, -260, 240, 190, -3), layer(19, 235, -185, 580, 185, -3)]);
+    // z19 is the finest Esri has here (~21 cm/px).
+    // Phone: z19 only around the project and along rue Meilleur / place Fleury (both sides), z18 elsewhere,
+    //   to stay well within phone GPU memory (~150 MB of imagery).
+    // Desktop: z19 over the whole modelled area (~1 x 1 km), split in 2 x 2 pieces of ~2600 px so no
+    //   single texture gets too large (~175 MB of imagery); z16 beyond.
+    const jobs = [layer(16, -1800, -1800, 1800, 1800, -1)];
+    if (this.mobile) jobs.push(layer(18, -480, -560, 560, 480, -2), layer(19, -200, -260, 240, 190, -3), layer(19, 235, -185, 580, 185, -3));
+    else for (const [x0, x1] of [[-480, 40], [40, 560]]) for (const [y0, y1] of [[-560, -40], [-40, 480]]) jobs.push(layer(19, x0, y0, x1, y1, -3));
+    await Promise.all(jobs);
     this.satReady = true;
     return this.satGroup;
   }
