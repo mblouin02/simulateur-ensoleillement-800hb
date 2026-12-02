@@ -107,6 +107,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S.playing) advance(dt);
   if (S.kitchen) syncKitchenRect();
+  if (S.kitchen) updateFrameShade();
   if (kTween) stepKTween(now);
   else if (S.kitchen) look.tick(dt);
   else controls.tick(now);
@@ -566,6 +567,64 @@ function applyKitchenProjection(R, fovLook) {
   camera.setViewOffset(fw, fh, fw / 2 - cx, fh / 2 - cy, Wv, Hv);
   camera.updateProjectionMatrix();
 }
+// ---- kitchen view: sun and shade on the window frame
+// The window is a 1.5 m tall opening whose bottom is the analysis point (7 ft above ground, centre
+// of the façade facing the project); its width follows the on-screen window's proportions. A grid
+// of points on that opening (extended over the trim and sill) is tested against the current sun with
+// the same exact shade test as the analysis; shaded cells darken the frame, lit cells leave it bright.
+const FS = { nx: 16, ny: 22, key: '', winH: 1.5 };
+function updateFrameShade() {
+  const frame = $('frame'), cv = frame.querySelector('.fshade');
+  if (!S.kitchen || kTween || !frame.classList.contains('show') || !world.sunInfo) { cv.classList.remove('on'); FS.key = ''; return; }
+  const info = world.sunInfo, k = clamp(Math.sin(info.alt) / Math.sin(8 * deg), 0, 1);   // fades in after sunrise
+  const opts = { trees: $('tgTreesCalc').checked && world.season !== 'bare', fences: world.state.fences };
+  const key = [Math.round(S.minutes), S.y, S.m, S.d, kRectKey, S.kitchen.bi, S.kitchen.floor, world.state.project, opts.trees, opts.fences].join('|');
+  if (key === FS.key) return;
+  FS.key = key;
+  if (k <= 0) { cv.classList.remove('on'); setObjShade(frame, 0); return; }
+  // layout (px, relative to .win): overlay box = union of trim and sill; glass = inside the frame border
+  const win = frame.querySelector('.win').getBoundingClientRect();
+  const rel = (el) => { const q = frame.querySelector(el).getBoundingClientRect(); return { l: q.left - win.left, t: q.top - win.top, r: q.right - win.left, b: q.bottom - win.top }; };
+  const tr = rel('.trim'), si = rel('.sill'), fr = rel('.f'), mv = rel('.mv');
+  const bd = parseFloat(getComputedStyle(frame.querySelector('.f')).borderTopWidth) || 0;
+  const box = { l: Math.min(tr.l, si.l), t: tr.t, r: Math.max(tr.r, si.r), b: Math.max(tr.b, si.b) };
+  const gl = { l: fr.l + bd, t: fr.t + bd, r: fr.r - bd, b: fr.b - bd };
+  Object.assign(cv.style, { left: `${box.l}px`, top: `${box.t}px`, width: `${box.r - box.l}px`, height: `${box.b - box.t}px` });
+  // clip = trim ∪ sill (clockwise) minus the two glass panes (counter-clockwise), nonzero rule
+  const W0 = box.r - box.l, H0 = box.b - box.t, X = (v) => (v - box.l).toFixed(1), Y = (v) => (v - box.t).toFixed(1);
+  const cw = (q) => `M${X(q.l)} ${Y(q.t)}H${X(q.r)}V${Y(q.b)}H${X(q.l)}Z`, ccw = (q) => `M${X(q.l)} ${Y(q.t)}V${Y(q.b)}H${X(q.r)}V${Y(q.t)}Z`;
+  cv.style.clipPath = `path(nonzero, '${cw(tr)} ${cw(si)} ${ccw({ l: gl.l, t: gl.t, r: mv.l, b: gl.b })} ${ccw({ l: mv.r, t: gl.t, r: gl.r, b: gl.b })}')`;
+  // physical window: bottom of the glass = analysis point height, 1.5 m tall, width from the aspect
+  const f = facadeFor(S.kitchen.bi), z0 = S.sel ? S.sel.P[2] : 7 * 0.3048;
+  const mpp = FS.winH / Math.max(1, gl.b - gl.t);                       // metres per screen px
+  const gcx = (gl.l + gl.r) / 2, right = [f.n[1], -f.n[0]];             // looking out along n, "right" on screen
+  const dir = A.dirENU(info.az, Math.max(info.alt, 0.002)), n3 = [f.n[0], f.n[1], 0];
+  const g = cv.getContext('2d'), img = g.createImageData(FS.nx, FS.ny);
+  const shadeAt = new Float32Array(FS.nx * FS.ny);
+  for (let j = 0; j < FS.ny; j++) for (let i = 0; i < FS.nx; i++) {
+    const x = box.l + (i + 0.5) / FS.nx * W0, y = box.t + (j + 0.5) / FS.ny * H0;
+    const u = (x - gcx) * mpp, z = z0 + (gl.b - y) * mpp;
+    const P = [f.M[0] + f.n[0] * 0.05 + right[0] * u, f.M[1] + f.n[1] * 0.05 + right[1] * u, Math.max(0.05, z)];
+    const r = engine.test(P, dir, n3, opts);
+    const sh = (world.state.project ? r !== 0 : r === 1) ? 1 : 0;
+    shadeAt[j * FS.nx + i] = sh;
+    const a = sh * k, p = (j * FS.nx + i) * 4;                          // multiply colour: white = untouched
+    img.data[p] = 255 - (255 - 118) * a; img.data[p + 1] = 255 - (255 - 128) * a; img.data[p + 2] = 255 - (255 - 160) * a; img.data[p + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  cv.classList.add('on');
+  // plant and mug sit in front of the glass: dim them by the shade where they stand
+  const at = (el) => {
+    const q = rel(el), cx = (q.l + q.r) / 2, cy = q.t + (q.b - q.t) * 0.6;
+    const i = clamp(Math.floor((cx - box.l) / W0 * FS.nx), 0, FS.nx - 1), j = clamp(Math.floor((cy - box.t) / H0 * FS.ny), 0, FS.ny - 1);
+    return shadeAt[j * FS.nx + i] * k;
+  };
+  setObjShade(frame, at('.plant'), at('.mug'));
+}
+function setObjShade(frame, plant, mug = plant) {
+  frame.querySelector('.plant').style.filter = `drop-shadow(0 6px 8px rgba(0,0,0,.35)) brightness(${(1 - 0.42 * plant).toFixed(3)}) saturate(${(1 - 0.25 * plant).toFixed(3)})`;
+  frame.querySelector('.mug').style.filter = `drop-shadow(0 4px 6px rgba(0,0,0,.35)) brightness(${(1 - 0.4 * mug).toFixed(3)})`;
+}
 function stepKTween(now) {
   const a = kTween, k = clamp((now - a.t0) / a.ms, 0, 1), e = easeInOut(k);
   camera.position.lerpVectors(a.from.p, a.to.p, e);
@@ -609,10 +668,20 @@ function buildKitchenList(q = '') {
     });
     S.addrIndex.sort((x, y) => x.dist - y.dist);
   }
-  const list = (qq ? S.addrIndex.filter((x) => qq.split(/\s+/).every((w) => x.key.includes(w))) : S.addrIndex.filter((x) => x.dist < 120)).slice(0, 60);
-  $('klist').innerHTML = list.map((x, k) => `<button data-i="${x.i}" class="${k === 0 ? 'hl' : ''}"><span>${esc(x.a)}</span><small>${x.s ? `${x.s} ${t('storeys')} · ` : ''}${Math.round(x.dist)} m</small></button>`).join('')
-    || `<div class="muted" style="padding:8px">—</div>`;
-  $('klist').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => enterKitchen(+b.dataset.i, 0)));
+  // the two most recently opened addresses go first (only when not searching)
+  const recent = qq ? [] : recentKitchen().map((a) => S.addrIndex.find((x) => x.a === a)).filter(Boolean);
+  const rest = (qq ? S.addrIndex.filter((x) => qq.split(/\s+/).every((w) => x.key.includes(w))) : S.addrIndex.filter((x) => x.dist < 120 && !recent.includes(x))).slice(0, 60);
+  const item = (x, k, cls = '') => `<button data-i="${x.i}" data-a="${esc(x.a)}" class="${[cls, k === 0 ? 'hl' : ''].join(' ').trim()}"><span>${cls ? '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>' : ''}${esc(x.a)}</span><small>${x.s ? `${x.s} ${t('storeys')} · ` : ''}${Math.round(x.dist)} m</small></button>`;
+  $('klist').innerHTML = (recent.length ? `<div class="ksec">${t('recent')}</div>${recent.map((x, k) => item(x, k, 'recent')).join('')}<div class="ksec">${t('kitchenNearby')}</div>` : '')
+    + (rest.map((x, k) => item(x, recent.length ? -1 : k)).join('') || `<div class="muted" style="padding:8px">—</div>`);
+  $('klist').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { pushRecentKitchen(b.dataset.a); enterKitchen(+b.dataset.i, 0); }));
+}
+function recentKitchen() {
+  try { const v = JSON.parse(localStorage.getItem('kitchenRecent') || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 2) : []; } catch (e) { return []; }
+}
+function pushRecentKitchen(a) {
+  if (!a) return;
+  try { localStorage.setItem('kitchenRecent', JSON.stringify([a, ...recentKitchen().filter((x) => x !== a)].slice(0, 2))); } catch (e) { /* private mode: no history */ }
 }
 
 // ---------------------------------------------------------------- sun path

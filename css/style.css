@@ -123,6 +123,10 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 #klist button { text-align: left; padding: 9px 10px; border-radius: 9px; display: flex; justify-content: space-between; gap: 8px; }
 #klist button:hover, #klist button.hl { background: rgba(255,255,255,.08); }
 #klist small { color: var(--muted); white-space: nowrap; }
+#klist .ksec { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 8px 10px 4px; }
+#klist .ksec:first-child { padding-top: 2px; }
+#klist button.recent span { display: inline-flex; align-items: center; gap: 7px; }
+#klist button.recent .i { width: 14px; height: 14px; color: var(--accent); flex: none; }
 
 /* ---------- compare */
 #compare { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + var(--safe-b)); z-index: 9; padding: 4px; border-radius: 26px; }
@@ -207,6 +211,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 12px; font-varian
 #frame .mv { position: absolute; top: 0; bottom: 0; left: 50%; width: calc(var(--bd) * .5); transform: translateX(-50%); background: #ece6dc; box-shadow: 0 0 0 1px rgba(0,0,0,.15), 0 0 18px rgba(0,0,0,.25); }
 #frame .sill { position: absolute; left: calc(var(--bd) * -1.4); right: calc(var(--bd) * -1.4); bottom: calc(var(--sill) * -.6); height: var(--sill); border-radius: 3px;
   background: linear-gradient(#fbf8f2 0 42%, #e2d9cb 42%, #cfc4b3); box-shadow: 0 10px 22px rgba(40,25,10,.4); }
+/* sun/shade on the frame, trim and sill: low-res mask (smoothly upscaled) multiplied over them; the glass panes are clipped out */
+#frame .fshade { position: absolute; pointer-events: none; mix-blend-mode: multiply; opacity: 0; transition: opacity .5s; }
+#frame .fshade.on { opacity: 1; }
 #frame .plant { position: absolute; bottom: calc(var(--sill) * .3); right: 7%; height: clamp(110px, calc(var(--wh) * .42), 300px); width: auto; filter: drop-shadow(0 6px 8px rgba(0,0,0,.35)); transform-origin: 50% 100%; animation: sway 7s ease-in-out infinite; }
 #frame .mug { position: absolute; bottom: calc(var(--sill) * .3); left: 11%; height: clamp(40px, calc(var(--wh) * .12), 86px); width: auto; filter: drop-shadow(0 4px 6px rgba(0,0,0,.35)); overflow: visible; }
 #frame .steam path { opacity: 0; animation: steam 3.2s ease-in-out infinite; }
