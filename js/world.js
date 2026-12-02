@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { sunPosition, moonPosition, moonIllumination, siderealAngle, dirENU, localToUTC } from './astro.js';
-import { leafOn, fenceSegs, PICKET } from './shade.js';
+import { leafOn, fenceSegs, PICKET, FENCE_TYPES } from './shade.js';
 
 const deg = Math.PI / 180;
 export const W = (x, y, z = 0) => new THREE.Vector3(x, z, -y);       // local ENU -> three
@@ -159,7 +159,7 @@ export class World {
     this.r = renderer; this.scene = scene; this.site = site; this.mobile = !!opts.mobile;
     this.lat = site.origin.lat; this.lon = site.origin.lon;
     this.pickables = [];
-    this.state = { project: true, flat: false, base: 'sat', trees: true, detailTrees: true, fences: true, labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
+    this.state = { project: true, flat: false, base: 'sat', trees: true, detailTrees: true, fences: true, fenceType: 'picket', labels: true, plan: true, treeZone: true, flatShadows: true, sunPath: true };
     this._lights(); this._sky(); this._ground(); this._existing(); this._fences(); this._project(); this._trees(); this._detailTrees();
     this._planOverlay(); this._treeZone(); this._markers();
     this.lotCentroid = this.site.lot.reduce((a, p) => [a[0] + p[0] / this.site.lot.length, a[1] + p[1] / this.site.lot.length], [0, 0]);
@@ -480,25 +480,54 @@ export class World {
    *  One double-sided plane per segment; the gaps are cut by the texture's alpha, and the shadow
    *  pass uses the same alpha, so drawn shadows match the shade calculation. */
   _fences() {
-    const F = this.site.fences;
-    this.fence = new THREE.Group();
+    this.fence = new THREE.Group(); this.scene.add(this.fence);
+    this.setFenceType(this.state.fenceType || 'picket');
+  }
+
+  /** Draw the backyard fences as one of FENCE_TYPES (wire 5 ft, picket 5 ft, solid wood 6 ft).
+   *  One double-sided plane per segment; see-through parts are cut by the texture's alpha, and the
+   *  shadow pass uses the same alpha, so drawn shadows match the shade calculation. */
+  setFenceType(type) {
+    const F = this.site.fences; this.state.fenceType = type;
+    if (this.fenceMesh) { this.fence.remove(this.fenceMesh); this.fenceMesh.geometry.dispose(); this.fenceMesh.userData.realMat.map.dispose(); this.fenceMesh = null; }
     if (!F || !F.lines.length) return;
-    const N = 8, tileW = PICKET.period * N, PXM = 640;              // 8 pickets per texture tile
-    const cv = document.createElement('canvas'); cv.width = Math.round(tileW * PXM); cv.height = Math.round(F.h * 160);
-    const g = cv.getContext('2d'), sx = cv.width / tileW, sy = cv.height / F.h;
-    for (let i = 0; i < N; i++) {
-      const x0 = i * PICKET.period * sx, w = PICKET.width * sx, tip = PICKET.tip * sy;
-      const grad = g.createLinearGradient(x0, 0, x0 + w, 0);
-      grad.addColorStop(0, '#d9d6cf'); grad.addColorStop(0.25, '#fbfaf6'); grad.addColorStop(0.8, '#f1efe9'); grad.addColorStop(1, '#cfcbc3');
-      g.fillStyle = grad;
-      g.beginPath(); g.moveTo(x0, tip); g.lineTo(x0 + w / 2, 0); g.lineTo(x0 + w, tip); g.lineTo(x0 + w, cv.height); g.lineTo(x0, cv.height); g.closePath(); g.fill();
-      g.fillStyle = 'rgba(90,80,70,.10)'; g.fillRect(x0, cv.height - 0.12 * sy, w, 0.12 * sy);   // splash dirt at the bottom
+    const T = FENCE_TYPES[type] || PICKET, H = T.h;
+    const tileW = type === 'picket' ? T.period * 8 : 2.4, PXM = type === 'wire' ? 420 : 640;   // posts every 2.4 m
+    const cv = document.createElement('canvas'); cv.width = Math.round(tileW * PXM); cv.height = Math.round(H * 160);
+    const g = cv.getContext('2d'), sx = cv.width / tileW, sy = cv.height / H, r = rng(5);
+    if (type === 'picket') {
+      for (let i = 0; i < 8; i++) {
+        const x0 = i * T.period * sx, w = T.width * sx, tip = T.tip * sy;
+        const grad = g.createLinearGradient(x0, 0, x0 + w, 0);
+        grad.addColorStop(0, '#d9d6cf'); grad.addColorStop(0.25, '#fbfaf6'); grad.addColorStop(0.8, '#f1efe9'); grad.addColorStop(1, '#cfcbc3');
+        g.fillStyle = grad;
+        g.beginPath(); g.moveTo(x0, tip); g.lineTo(x0 + w / 2, 0); g.lineTo(x0 + w, tip); g.lineTo(x0 + w, cv.height); g.lineTo(x0, cv.height); g.closePath(); g.fill();
+        g.fillStyle = 'rgba(90,80,70,.10)'; g.fillRect(x0, cv.height - 0.12 * sy, w, 0.12 * sy);
+      }
+    } else if (type === 'wire') {
+      // chain-link diamonds between galvanised posts, top rail
+      g.strokeStyle = '#a9b1b6'; g.lineWidth = 1.6; const m = 0.06 * sx;
+      for (let x = -cv.height; x < cv.width + cv.height; x += m) {
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + cv.height, cv.height); g.stroke();
+        g.beginPath(); g.moveTo(x, cv.height); g.lineTo(x + cv.height, 0); g.stroke();
+      }
+      g.fillStyle = '#8d969c'; g.fillRect(0, 0, 0.05 * sx, cv.height); g.fillRect(0, 0, cv.width, 0.04 * sy);
+    } else {
+      // horizontal cedar boards (14 cm) with thin shadow gaps, black aluminium posts and cap
+      const bh = 0.14 * sy;
+      for (let y = 0, k = 0; y < cv.height; y += bh, k++) {
+        const t = 0.88 + r() * 0.2, c = (v) => Math.round(v * t);
+        g.fillStyle = `rgb(${c(196)},${c(146)},${c(86)})`; g.fillRect(0, y, cv.width, bh);
+        for (let j = 0; j < 18; j++) { g.fillStyle = `rgba(120,80,40,${0.06 + r() * 0.08})`; g.fillRect(r() * cv.width, y + r() * bh, 20 + r() * 60, 1.5); }
+        g.fillStyle = 'rgba(60,38,18,.55)'; g.fillRect(0, y + bh - 2, cv.width, 2);
+      }
+      g.fillStyle = '#1d2024'; g.fillRect(0, 0, 0.09 * sx, cv.height); g.fillRect(0, 0, cv.width, 0.035 * sy);
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const pos = [], nor = [], uv = [];
     for (const s of fenceSegs(F.lines)) {
-      const a = W(s.ax, s.ay, 0), b = W(s.ax + s.ex, s.ay + s.ey, 0), a1 = W(s.ax, s.ay, F.h), b1 = W(s.ax + s.ex, s.ay + s.ey, F.h);
+      const a = W(s.ax, s.ay, 0), b = W(s.ax + s.ex, s.ay + s.ey, 0), a1 = W(s.ax, s.ay, H), b1 = W(s.ax + s.ex, s.ay + s.ey, H);
       const n = new THREE.Vector3(s.ey / s.L, 0, s.ex / s.L), u0 = s.u0 / tileW, u1 = (s.u0 + s.L) / tileW;
       for (const [p, u, v] of [[a, u0, 0], [b, u1, 0], [b1, u1, 1], [a, u0, 0], [b1, u1, 1], [a1, u0, 1]]) {
         pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); uv.push(u, v);
@@ -508,14 +537,15 @@ export class World {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    // Far away the pickets average to ~50 % alpha in the mipmaps; a hard 0.5 cut made them vanish.
-    // Alpha-to-coverage (MSAA) draws them as a half-see-through fence instead; close up they stay crisp.
-    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.2, alphaToCoverage: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, roughness: 0.8, metalness: 0 });
+    // see-through types: alpha-to-coverage keeps them visible as half-transparent when far away
+    const solid = type === 'wood';
+    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: solid ? 0 : 0.2, alphaToCoverage: !solid, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, roughness: 0.8, metalness: type === 'wire' ? 0.3 : 0 });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.realMat = mat;
-    mesh.userData.ghostMat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.2, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, colorWrite: false, depthWrite: false });
-    this.fenceMesh = mesh; this.fence.add(mesh); this.scene.add(this.fence);
+    mesh.userData.ghostMat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: solid ? 0 : 0.2, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, colorWrite: false, depthWrite: false });
+    this.fenceMesh = mesh; this.fence.add(mesh);
+    if (this.detailGroup) this.apply();   // only after the scene is fully built
   }
 
   _houseLabels() {

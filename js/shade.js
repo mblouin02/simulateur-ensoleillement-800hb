@@ -27,7 +27,7 @@ export class ShadeEngine {
     if (d[2] <= 0) return 1;
     if (n && n[0] * d[0] + n[1] * d[1] + n[2] * d[2] <= 0.0) return 1; // surface faces away from the sun
     if (hitAny(this.existing, P, d)) return 1;
-    if (opts.fences !== false && hitFences(this.fences, P, d)) return 1;
+    if (opts.fences !== false && hitFences(this.fences, P, d, opts.fenceType)) return 1;
     if (opts.trees && opts.leaf !== false && hitTrees(this.trees, P, d)) return 1;
     if (opts.trees && opts.detailTrees !== false) {
       if (hitSparse(this.dtEver, P, d, 0.5)) return 1;
@@ -120,9 +120,16 @@ function intervals(samples, t0, step, pred) {
   return out;
 }
 
-/** Picket fence geometry, shared by the renderer and the shade test so both agree exactly.
- *  Pickets 9 cm wide with 9 cm gaps (50 % coverage), pointed tops (6 cm). */
-export const PICKET = { period: 0.18, width: 0.09, tip: 0.06 };
+/** Backyard fence types, shared by the renderer and the shade test so both agree exactly.
+ *  Along the fence, a repeating pattern of solid parts (`width`) every `period` metres.
+ *  wire: 5 ft chain-link, vertical wires ~15 % coverage; picket: 5 ft, 9 cm pickets / 9 cm gaps (50 %),
+ *  pointed tops; wood: 6 ft solid boards (100 %). */
+export const FENCE_TYPES = {
+  wire: { h: 1.52, period: 0.06, width: 0.009, tip: 0 },
+  picket: { h: 1.52, period: 0.18, width: 0.09, tip: 0.06 },
+  wood: { h: 1.83, period: 1, width: 1, tip: 0 },
+};
+export const PICKET = FENCE_TYPES.picket;
 
 /** Fence polylines -> straight segments, each with its distance along the line (u0) for picket phase. */
 export function fenceSegs(lines) {
@@ -140,12 +147,13 @@ export function fenceSegs(lines) {
 }
 
 /** Does the ray from P toward d hit a picket (not a gap)? */
-function hitFences(F, P, d) {
-  if (!F || P[2] >= F.h) return false;
+function hitFences(F, P, d, type) {
+  const T = FENCE_TYPES[type] || PICKET, FH = T.h;
+  if (!F || P[2] >= FH) return false;
   const hl = Math.hypot(d[0], d[1]);
   if (hl < 1e-9) return false;
-  const ux = d[0] / hl, uy = d[1] / hl, slope = d[2] / hl, Lmax = (F.h - P[2]) / slope;
-  const { period, width, tip } = PICKET;
+  const ux = d[0] / hl, uy = d[1] / hl, slope = d[2] / hl, Lmax = (FH - P[2]) / slope;
+  const { period, width, tip } = T;
   for (const s of F.segs) {
     const vx = s.cx - P[0], vy = s.cy - P[1], tc = vx * ux + vy * uy;
     if (tc < -s.R || tc > Lmax + s.R || Math.abs(vx * uy - vy * ux) > s.R) continue;
@@ -156,7 +164,7 @@ function hitFences(F, P, d) {
     if (t <= 1e-4 || t > Lmax || k < 0 || k > 1) continue;
     const ph = (s.u0 + k * s.L) % period;
     if (ph > width) continue;                                        // through a gap
-    const top = F.h - tip * Math.abs(ph - width / 2) / (width / 2);  // pointed top
+    const top = FH - (tip ? tip * Math.abs(ph - width / 2) / (width / 2) : 0);  // pointed top (pickets)
     if (P[2] + t * slope <= top) return true;
   }
   return false;
