@@ -106,9 +106,9 @@ function download(bytes, name, type) {
  * ctx: { renderer, scene, world, pos: THREE.Vector3, yaw, name, mobile }
  */
 export async function exportVRImage(ctx) {
-  // 12K on desktop (~34 px per degree, above what headsets display), 8K on phones
+  // 8K (~23 px per degree, about what headsets display)
   const caps = ctx.renderer.capabilities;
-  const W = Math.min(ctx.mobile ? 8192 : 12288, caps.maxTextureSize), H = W / 2;
+  const W = Math.min(8192, caps.maxTextureSize), H = W / 2;
   const pano = new Pano(ctx.renderer, ctx.scene, W, H, Math.min(W / 4, caps.maxCubemapSize));
   ctx.world.follow({ position: ctx.pos });
   ctx.world.fitShadow(ctx.pos, 260);
