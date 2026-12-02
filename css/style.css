@@ -225,7 +225,7 @@ body.kitchen #compare, body.kitchen #mapctl .mapOnly { display: none; }
   .slider { margin-top: 6px; }
   .astro { margin-top: 4px; gap: 10px; }
   #panel { left: 0; right: 0; width: auto; top: auto; bottom: 0; border-radius: 18px 18px 0 0; max-height: 78vh; height: 78vh; transform: translateY(calc(100% - 132px - var(--safe-b))); padding-bottom: var(--safe-b); }
-  #panel.empty { height: auto; transform: none; }
+  #panel.empty { height: auto; transform: none; bottom: 0; }
   #panel.open { transform: none; }
   #panel .handle { display: block; width: 100%; padding: 8px 0 2px; }
   #panel .handle::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.3); margin: 0 auto; }
