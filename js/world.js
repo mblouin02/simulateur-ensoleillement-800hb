@@ -652,7 +652,21 @@ export class World {
     const T = this.site.detailTrees || []; if (!T.length) return;
     const r = rng(311), up = new THREE.Vector3(0, 1, 0);
     const bark = new THREE.MeshStandardMaterial({ color: 0x5b463a, roughness: 1 });
-    const needle = new THREE.MeshStandardMaterial({ color: 0x2c4a30, roughness: 0.95, flatShading: true });
+    // spruce foliage: drooping branch sprays with gaps (alpha-cut), so light shows through like the real trees
+    const nc = document.createElement('canvas'); nc.width = 256; nc.height = 256;
+    const ng = nc.getContext('2d'), nr = rng(97);
+    for (let k = 0; k < 34; k++) {             // ~45-55 % coverage: separate sprays, each a fan of needle strokes
+      const sx = nr() * 256, sy = 30 + nr() * 220, len = 30 + nr() * 50;
+      ng.strokeStyle = `rgb(${38 + nr() * 14},${66 + nr() * 22},${42 + nr() * 12})`; ng.lineCap = 'round';
+      for (let j = 0; j < 14; j++) {
+        const a = Math.PI / 2 + (nr() - 0.5) * 1.1, l = len * (0.5 + nr() * 0.5);
+        ng.lineWidth = 2 + nr() * 3; ng.beginPath(); ng.moveTo(sx, sy - len * 0.5);
+        ng.quadraticCurveTo(sx + Math.cos(a) * l * 0.5, sy - len * 0.5 + Math.sin(a) * l * 0.3, sx + Math.cos(a) * l, sy - len * 0.5 + Math.sin(a) * l);
+        ng.stroke();
+      }
+    }
+    const ntex = new THREE.CanvasTexture(nc); ntex.wrapS = THREE.RepeatWrapping; ntex.repeat.set(3, 1); ntex.colorSpace = THREE.SRGBColorSpace;
+    const needle = new THREE.MeshStandardMaterial({ map: ntex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 });
     this.dtLeafMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
     const cyl = (a, b, r0, r1) => {   // tapered branch from a to b (THREE vectors)
       const dir = b.clone().sub(a), L = dir.length();
@@ -663,12 +677,23 @@ export class World {
     const lumps = [];
     for (const t of T) {
       const [x, y] = t.p, base = W(x, y, 0);
+      if (t.kind === 'bush') {           // shrub: thin stems from the ground, leafy lumps (bare in winter)
+        for (let k = 0; k < 7; k++) {
+          const a = r() * 6.28, rr = t.r * (0.4 + r() * 0.5);
+          cyl(W(x, y, 0), W(x + Math.cos(a) * rr, y + Math.sin(a) * rr, t.h * (0.6 + r() * 0.4)), 0.05, 0.015);
+        }
+        for (let k = 0; k < 5; k++) {
+          const a = r() * 6.28, rr = t.r * (k ? 0.45 : 0);
+          lumps.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr, t.h * (0.45 + r() * 0.2), t.r * (k ? 0.55 : 0.75), t.h, r()]);
+        }
+        continue;
+      }
       if (t.kind === 'spruce') {
         cyl(base, W(x, y, t.h * 0.96), 0.22, 0.05);
-        const tiers = 7, H = t.h - t.base;
+        const tiers = 9, H = t.h - t.base;
         for (let i = 0; i < tiers; i++) {
-          const k = i / tiers, rad = t.r * (1 - k * 0.9) * (0.9 + r() * 0.2), z0 = t.base + H * k * 0.93, hh = H * 0.24;
-          const g = new THREE.ConeGeometry(rad, hh, 9); g.translate(0, hh / 2, 0);
+          const k = i / tiers, rad = t.r * (1 - k * 0.9) * (0.85 + r() * 0.3), z0 = t.base + H * k * 0.93, hh = H * 0.2;
+          const g = new THREE.ConeGeometry(rad, hh, 12, 1, true); g.translate(0, hh / 2, 0);
           const m = new THREE.Mesh(g, needle); m.position.copy(W(x, y, z0)); m.rotation.y = r() * 6.28;
           m.castShadow = m.receiveShadow = true; G.add(m);
         }

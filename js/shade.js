@@ -16,6 +16,7 @@ export class ShadeEngine {
     this.dtEver = []; this.dtLeafy = [];
     for (const t of site.detailTrees || []) {
       const [x, y] = t.p, H = t.h - t.base;
+      if (t.kind === 'bush') { for (const [dz, s] of [[0.4, 0.9], [0.7, 0.7]]) this.dtLeafy.push({ x, y, z: t.base + H * dz, r: t.r * s }); continue; }
       if (t.kind === 'spruce') for (const [k, s] of [[0.22, 0.85], [0.5, 0.6], [0.75, 0.35]]) this.dtEver.push({ x, y, z: t.base + H * k, r: t.r * s });
       else { const [cx, cy] = t.c || t.p; for (const [dz, s] of [[0.35, 0.8], [0.6, 0.85], [0.82, 0.6]]) this.dtLeafy.push({ x: cx, y: cy, z: t.base + H * dz, r: t.r * s }); }
     }
@@ -29,7 +30,7 @@ export class ShadeEngine {
     if (opts.fences !== false && hitFences(this.fences, P, d)) return 1;
     if (opts.trees && opts.leaf !== false && hitTrees(this.trees, P, d)) return 1;
     if (opts.trees && opts.detailTrees !== false) {
-      if (hitTrees(this.dtEver, P, d)) return 1;
+      if (hitSparse(this.dtEver, P, d, 0.5)) return 1;
       if (opts.leaf !== false && hitTrees(this.dtLeafy, P, d)) return 1;
     }
     if (hitAny(this.project, P, d)) return 2;
@@ -204,6 +205,24 @@ function rayPrism(b, px, py, ux, uy, L) {
     const t = (wx * ey - wy * ex) / den;
     const s = (wx * uy - wy * ux) / den;
     if (t > 1e-4 && t <= L && s >= 0 && s <= 1) return true;
+  }
+  return false;
+}
+
+/** Like hitTrees but each crown only blocks `cover` of the rays: pass/block is decided by a hash of the
+ *  0.35 m cell where the ray crosses the crown centre plane, so the shade is dappled and stable over time. */
+function hitSparse(list, P, d, cover) {
+  for (let k = 0; k < list.length; k++) {
+    const c = list[k];
+    const mx = P[0] - c.x, my = P[1] - c.y, mz = P[2] - c.z;
+    const bq = mx * d[0] + my * d[1] + mz * d[2];
+    const cq = mx * mx + my * my + mz * mz - c.r * c.r;
+    if (cq > 0 && bq > 0) continue;
+    if (bq * bq - cq < 0) continue;
+    const t = -bq, qx = Math.floor((P[0] + d[0] * t) / 0.35), qy = Math.floor((P[1] + d[1] * t) / 0.35), qz = Math.floor((P[2] + d[2] * t) / 0.35);
+    let h = (qx * 73856093) ^ (qy * 19349663) ^ (qz * 83492791) ^ (k * 2654435761);
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+    if ((h >>> 0) / 4294967296 < cover) return true;
   }
   return false;
 }
