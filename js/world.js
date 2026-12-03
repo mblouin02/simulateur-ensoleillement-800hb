@@ -286,8 +286,10 @@ export class World {
   // ---------------------------------------------------------------- ground
   _ground() {
     const big = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshStandardMaterial({ color: 0xe4ded1, roughness: 1 }));
-    big.rotation.x = -Math.PI / 2; big.receiveShadow = true; big.renderOrder = -5;
-    this.scene.add(big); this.groundBig = big; this.pickables.push(big);
+    // 30 cm below the imagery/map layers: those don't write depth and only have to beat this plane's
+    // depth; coplanar, phone GPUs (near plane 10 cm in kitchen/backyard views) let it show through.
+    big.rotation.x = -Math.PI / 2; big.position.y = -0.3; big.receiveShadow = true; big.renderOrder = -5;
+    this.scene.add(big); this.groundBig = big;
     // detailed map texture
     const X0 = -470, X1 = 560, Y0 = -520, Y1 = 520, PX = this.mobile ? 2048 : 4096;
     const s = PX / (X1 - X0), H = Math.round((Y1 - Y0) * s);
@@ -953,12 +955,15 @@ export class World {
 
   /** Raycast pick: returns {point, normal, kind, index, part} or null */
   pick(raycaster) {
-    const objs = [this.groundBig];
+    const objs = [];
     if (!this.state.flat) { objs.push(this.existing); if (this.state.project) objs.push(...this.projectMeshes); }
-    const hits = raycaster.intersectObjects(objs, false);
+    const hits = objs.length ? raycaster.intersectObjects(objs, false) : [];
+    // ground: the exact plane at ground level (the drawn base plane sits slightly lower)
+    const g = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    const gd = g ? g.distanceTo(raycaster.ray.origin) : Infinity;
+    if (g && gd <= raycaster.far && (!hits.length || gd < hits[0].distance)) return { point: g, normal: new THREE.Vector3(0, 1, 0), kind: 'ground' };
     if (!hits.length) return null;
     const h = hits[0];
-    if (h.object === this.groundBig) return { point: h.point, normal: new THREE.Vector3(0, 1, 0), kind: 'ground' };
     const owner = h.object.geometry.userData.owner[h.faceIndex];
     const n = h.face.normal.clone();
     if (h.object === this.existing) return { point: h.point, normal: n, kind: 'existing', index: owner };
